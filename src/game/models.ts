@@ -377,8 +377,7 @@ export function buildVehicle(def: VehicleDef, colorHex: string): VehicleModel {
     wpos.forEach(([sx, z], k) => {
       const piv = new THREE.Group();
       piv.position.set(sx * track / 2 * (1.0), wr, z);
-      // dark wheel well + body-coloured fender lip around the tyre
-      parts.push(boxG(0.05, wr * 2.25, wr * 2.7, sx * (w / 2 + 0.004), wr + 0.03, z, "#0a0a0c"), boxG(0.07, 0.06, wr * 2.9, sx * (w / 2 + 0.012), wr * 2 + 0.07, z, col));
+      // round tires only — no square covers so the rotating wheels stay visible
       const mesh = new THREE.Mesh(wg, wheelMatS); mesh.scale.set(wr * 0.55, wr, wr); mesh.castShadow = true;
       if (sx < 0) mesh.rotation.y = 0;
       piv.add(mesh); lean.add(piv); wheels.push(mesh);
