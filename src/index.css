@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+html, body, #root { height: 100%; margin: 0; background: #05060b; overflow: hidden; }
+body { font-family: "Rajdhani", "Noto Sans JP", system-ui, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; }
+.font-orb { font-family: "Orbitron", "Rajdhani", sans-serif; }
+.neon-text { text-shadow: 0 0 6px currentColor, 0 0 18px currentColor, 0 0 38px currentColor; }
+.hud-shadow { text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.8); }
+.panel { background: linear-gradient(180deg, rgba(14,16,28,.92), rgba(8,9,18,.94)); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 0 40px rgba(0,0,0,.6), inset 0 0 40px rgba(120,80,255,.05); }
+.btn { position: relative; padding: .7rem 1.4rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.05); color: #fff; transition: all .15s; cursor: pointer; text-align: left; font-family: "Orbitron", sans-serif; font-size: .85rem; }
+.btn:hover { background: linear-gradient(90deg, rgba(255,45,149,.35), rgba(0,229,255,.25)); border-color: #ff2d95; box-shadow: 0 0 22px rgba(255,45,149,.5); transform: translateX(6px); }
+.btn:disabled { opacity: .35; cursor: not-allowed; transform: none; box-shadow: none; }
+.scan::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.12) 0, rgba(0,0,0,.12) 1px, transparent 1px, transparent 3px); }
+@keyframes flick { 0%,100% { opacity: 1 } 45% { opacity: 1 } 50% { opacity: .55 } 55% { opacity: 1 } 80% { opacity: .85 } }
+.flick { animation: flick 4s infinite; }
+@keyframes pop { 0% { transform: translateY(8px) scale(.96); opacity: 0 } 100% { transform: none; opacity: 1 } }
+.pop { animation: pop .25s ease-out; }
+@keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .3 } }
+.pulse { animation: pulse .5s infinite; }
+input[type=range] { accent-color: #ff2d95; }
+::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: #ff2d95; border-radius: 4px; }
