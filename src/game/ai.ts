@@ -94,8 +94,8 @@ export function updatePeds(g: any, dt: number) {
     const p: Ped = g.peds[i];
     const dx = p.x - pl.x, dz = p.z - pl.z, d = Math.hypot(dx, dz);
     // despawn
-    if (p !== pl && !p.mission && !p.objective && p.kind === "civ" && (d > 190 || (p.dead && p.deadT > 25))) { removePed(g, p); continue; }
-    if ((p.kind === "cop" || p.kind === "swat" || p.kind === "gang") && p !== pl && !p.mission && (d > 360 || (p.dead && p.deadT > 40))) { removePed(g, p); continue; }
+    if (p !== pl && !p.mission && !p.objective && p.kind === "civ" && (d > 190 || (p.dead && p.deadT > 12))) { removePed(g, p); continue; }
+    if ((p.kind === "cop" || p.kind === "swat" || p.kind === "gang") && p !== pl && !p.mission && (d > 360 || (p.dead && p.deadT > 15))) { removePed(g, p); continue; }
     p.group.visible = !p.vehicle || (d < 40 && !p.hidden);
     if (p.vehicle) { if (p.kind === "civ") p.group.visible = d < 45; continue; }
     if (p === pl) {
@@ -122,7 +122,7 @@ function deadOrStunned(g: any, p: Ped, dt: number) {
   const W = g.world;
   if (p.dead) p.deadT += dt;
   if (p.stun > 0) p.stun -= dt;
-  p.fallen = Math.min(1, p.fallen + dt * 4);
+  p.fallen = Math.min(1, p.fallen + dt * 8);
   p.x += p.ragVx * dt; p.z += p.ragVz * dt; p.y += p.ragVy * dt;
   p.ragVy -= 22 * dt;
   const gy = W.groundAt(p.x, p.z, p.y + 1);
@@ -497,7 +497,7 @@ export function updateTraffic(g: any, dt: number) {
     if (!keep) {
       if ((v.ai === "traffic" || v.ai === "highway" || v.ai === "parked") && d > (v.ai === "parked" ? 260 : 330) && !g.inView(v.x, 1, v.z)) { removeVehicle(g, v); continue; }
       if (v.ai === "none" && !v.driver && d > 300 && !g.inView(v.x, 1, v.z)) { removeVehicle(g, v); continue; }
-      if (v.wreck && d > 120 && !g.inView(v.x, 1, v.z)) { v.despawnT += dt; if (v.despawnT > 20) { removeVehicle(g, v); continue; } }
+      if (v.wreck && d > 120 && !g.inView(v.x, 1, v.z)) { v.despawnT += dt; if (v.despawnT > 12) { removeVehicle(g, v); continue; } }
       if (v.ai === "police" && g.wanted === 0 && d > 160 && !g.inView(v.x, 1, v.z)) { removeVehicle(g, v); continue; }
     }
     if (v.ai === "traffic" && v.driver && !v.dead) driveTraffic(g, v, dt);
@@ -610,14 +610,14 @@ function driveTraffic(g: any, v: Vehicle, dt: number) {
 export function updatePolice(g: any, dt: number) {
   const pl = g.player; const W = g.world;
   const lvl = g.wanted;
-  const wantCars = [0, 2, 3, 5, 6, 7][lvl], wantFoot = [0, 0, 2, 4, 6, 8][lvl], wantHeli = [0, 0, 0, 1, 1, 2][lvl], wantSwat = lvl >= 4 ? (lvl === 5 ? 2 : 1) : 0;
+  const wantCars = [0, 3, 5, 7, 9, 12][lvl], wantFoot = [0, 2, 4, 6, 8, 12][lvl], wantHeli = [0, 0, 1, 1, 2, 3][lvl], wantSwat = lvl >= 3 ? (lvl >= 5 ? 3 : 2) : 0;
   const cops = g.vehicles.filter((v: Vehicle) => v.ai === "police" && !v.dead);
   const swats = g.vehicles.filter((v: Vehicle) => v.ai === "swat" && !v.dead);
   const helis = cops.filter((v: Vehicle) => v.kind === "heli");
   const cars = cops.filter((v: Vehicle) => v.kind !== "heli");
   g.policeSpawnT -= dt;
   if (lvl > 0 && g.policeSpawnT <= 0) {
-    g.policeSpawnT = 1.4;
+    g.policeSpawnT = 0.8;
     if (helis.length < wantHeli) spawnPoliceHeli(g);
     else if (cars.length < wantCars) spawnPoliceCar(g, "police");
     else if (swats.length < wantSwat) spawnPoliceCar(g, "swat");

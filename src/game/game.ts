@@ -406,13 +406,13 @@ export class Game {
     if (this.player.dead || this.mode !== "play" || this.missions.suppressCrime) return;
     if (reason === "hit and run" && this.wanted > 0) return;
     this.stats.crimes++;
-    let seen = immediate || stars >= 4;
+    let seen = immediate || stars >= 2;
     if (!seen) {
       const p = this.player;
-      for (const o of this.peds) { if (o === victim || o.dead || o === p || o.state === "dead") continue; if ((o.kind === "civ" || o.kind === "cop" || o.kind === "swat") && Math.hypot(o.x - p.x, o.z - p.z) < 40) { seen = true; break; } }
-      for (const v of this.vehicles) if (v.ai === "police" && Math.hypot(v.x - p.x, v.z - p.z) < 70) { seen = true; break; }
+      for (const o of this.peds) { if (o === victim || o.dead || o === p || o.state === "dead") continue; if ((o.kind === "civ" || o.kind === "cop" || o.kind === "swat") && Math.hypot(o.x - p.x, o.z - p.z) < 60) { seen = true; break; } }
+      for (const v of this.vehicles) if (v.ai === "police" && Math.hypot(v.x - p.x, v.z - p.z) < 100) { seen = true; break; }
     }
-    if (seen) { this.pendingCrime = Math.max(this.pendingCrime, stars); this.pendingT = immediate ? 0.01 : 0.9; }
+    if (seen) { this.pendingCrime = Math.max(this.pendingCrime, stars); this.pendingT = immediate ? 0.01 : 0.4; }
   }
 
   // ------------------------------------------------------------ MAIN LOOP
@@ -620,14 +620,14 @@ export class Game {
     if (this.fadeCb && Math.abs(this.fade - this.fadeTarget) < 0.06) { const cb = this.fadeCb; this.fadeCb = null; cb(); if (this.player !== p) return; }
     // pending crime
     if (this.pendingCrime > 0) {
-      this.pendingCrime = Math.max(this.pendingCrime, this.wanted + 1);
-      this.pendingT = this.pendingCrime >= 4 ? 0.01 : 0.9;
-    } else {
       this.pendingT -= rdt;
       if (this.pendingT <= 0) {
-        if (this.wanted > 0) this.setWanted(Math.max(0, this.wanted - 1));
+        const newWanted = Math.max(this.wanted, this.pendingCrime);
+        if (newWanted > this.wanted) this.setWanted(newWanted);
+        else this.evadeT = 0;
         this.lastKnown.x = p.x; this.lastKnown.z = p.z;
         this.pendingCrime = 0;
+        this.pendingT = 0;
       }
     }
     // wheels

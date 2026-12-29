@@ -5,7 +5,7 @@ import { clamp, rand, wrapPi } from "./util";
 
 export interface Projectile { kind: "grenade" | "rocket"; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; fuse: number; owner: Ped | null; mesh: THREE.Mesh; trail: number }
 export interface Pickup { x: number; y: number; z: number; kind: string; amount: number; id?: string; mesh: THREE.Object3D; t: number; ttl: number }
-export interface Hit { t: number; type: "none" | "world" | "ped" | "vehicle"; ped?: Ped; vehicle?: Vehicle; head?: boolean }
+export interface Hit { t: number; type: "none" | "world" | "ped" | "vehicle"; ped?: Ped; vehicle?: Vehicle; head?: boolean; lethal?: boolean }
 
 const tmpV = new THREE.Vector3();
 
@@ -30,11 +30,11 @@ export function hitscan(g: any, ox: number, oy: number, oz: number, dx: number, 
     if (Math.abs(px * dz - pz * dx) > 1.2) continue;
     const crouch = p.crouch ? 0.65 : 1;
     const th = raySphere(ox, oy, oz, dx, dy, dz, p.x, p.y + 1.62 * crouch, p.z, 0.2);
-    if (th >= 0 && th < hit.t) { hit.t = th; hit.type = "ped"; hit.ped = p; hit.head = true; continue; }
+    if (th >= 0 && th < hit.t) { hit.t = th; hit.type = "ped"; hit.ped = p; hit.head = true; hit.lethal = true; continue; }
     const tc = raySphere(ox, oy, oz, dx, dy, dz, p.x, p.y + 1.15 * crouch, p.z, 0.36);
-    if (tc >= 0 && tc < hit.t) { hit.t = tc; hit.type = "ped"; hit.ped = p; hit.head = false; continue; }
+    if (tc >= 0 && tc < hit.t) { hit.t = tc; hit.type = "ped"; hit.ped = p; hit.head = false; hit.lethal = true; continue; }
     const tl = raySphere(ox, oy, oz, dx, dy, dz, p.x, p.y + 0.55 * crouch, p.z, 0.32);
-    if (tl >= 0 && tl < hit.t) { hit.t = tl; hit.type = "ped"; hit.ped = p; hit.head = false; }
+    if (tl >= 0 && tl < hit.t) { hit.t = tl; hit.type = "ped"; hit.ped = p; hit.head = false; hit.lethal = false; }
   }
   for (const v of g.vehicles as Vehicle[]) {
     if (v === ignoreVeh || v.group.visible === false) continue;
@@ -83,11 +83,13 @@ export function fireGun(g: any, p: Ped, origin: THREE.Vector3, dir: THREE.Vector
     const ex = mx + d.x * h.t, ey = my + d.y * h.t, ez = mz + d.z * h.t;
     g.fx.tracers.add(mx, my, mz, ex, ey, ez);
     if (h.type === "ped" && h.ped) {
-      let dmg = def.dmg * (h.head ? 3 : 1);
+      const lethal = !!(h as any).lethal || !!h.head;
+      let dmg = def.dmg * (lethal ? 4 : 0.4);
       if (def.pellets > 1) dmg *= clamp(1 - h.t / def.range, 0.2, 1);
+      if (lethal) dmg = Math.max(dmg, 180);
       damagePed(g, h.ped, dmg, p, !!h.head);
-      g.fx.smoke.spawn(ex, ey, ez, rand(-1, 1), rand(0.5, 2), rand(-1, 1), 0.4, 0.15, 0.5, [0.8, 0.2, 0.2, 0.5], [0.6, 0.2, 0.2, 0], 2, 3);
-      if (isPlayer) g.hitMarker = h.head ? 2 : 1;
+      spawnBlood(g, ex, ey, ez, d.x * 2, 1, d.z * 2, lethal ? 16 : 5);
+      if (isPlayer) g.hitMarker = lethal ? 2 : 1;
     } else if (h.type === "vehicle" && h.vehicle) {
       const v = h.vehicle;
       v.damage(def.dmg * (def.pellets > 1 ? 0.6 : 1.2) * (def.id === "sniper" ? 2 : 1), p);
@@ -186,6 +188,26 @@ export function tearGas(g: any, x: number, z: number, radius: number = 30) {
   }
 }
 
+
+function spawnBlood(g: any, x: number, y: number, z: number, dirX = 0, dirY = 0.5, dirZ = 0, amount = 8) {
+  const fx = g.fx?.smoke;
+  if (!fx) return;
+  for (let i = 0; i < amount; i++) {
+    const s = rand(0.04, 0.12);
+    fx.spawn(
+      x + rand(-0.15, 0.15), y + rand(-0.1, 0.2), z + rand(-0.15, 0.15),
+      dirX * rand(0.5, 2) + rand(-1.5, 1.5),
+      dirY * rand(0.3, 1.5) + rand(0.5, 2.5),
+      dirZ * rand(0.5, 2) + rand(-1.5, 1.5),
+      rand(0.4, 0.9), s, s * 0.3,
+      [0.7 + rand(0, 0.2), 0.05, 0.05, 0.9],
+      [0.4, 0.02, 0.02, 0],
+      -8, 0.6, 1, rand(-4, 4)
+    );
+  }
+  g.audio?.play("hit", 0.6, g.panFor?.(x, z) ?? 0);
+}
+
 export function damagePed(g: any, p: Ped, amt: number, src: Ped | null, head = false) {
   if (p.dead || p.invulnerable) return;
   if (p === g.player) {
@@ -197,6 +219,9 @@ export function damagePed(g: any, p: Ped, amt: number, src: Ped | null, head = f
   if (p.armor > 0) { const a = Math.min(p.armor, amt * 0.7); p.armor -= a; amt -= a; }
   p.hp -= amt;
   p.lastHitBy = src; p.flinch = 0.25;
+  // blood spray
+  const dirX = src ? (p.x - src.x) * 0.1 : 0, dirZ = src ? (p.z - src.z) * 0.1 : 0;
+  spawnBlood(g, p.x, p.y + 1.2, p.z, dirX, 0.8, dirZ, head ? 14 : 6);
   if (src === g.player || (src && src.kind === "player")) {
     if (p.kind === "civ") g.reportCrime(1, "assault", p);
     else if (p.kind === "cop" || p.kind === "swat") g.reportCrime(3, "assault on officer", p);
@@ -213,7 +238,12 @@ export function killPed(g: any, p: Ped, src: Ped | null, head = false) {
   if (p.dead) return;
   p.dead = true; p.hp = 0; p.state = "dead"; p.deadT = 0;
   if (p.vehicle) { const v = p.vehicle; if (v.driver === p) v.driver = null; v.passengers = v.passengers.filter((q) => q !== p); p.vehicle = null; p.y = v.y; p.group.visible = true; }
-  p.ragVx = rand(-1, 1); p.ragVz = rand(-1, 1);
+  // strong ragdoll impulse so body falls and tumbles instead of freezing
+  const push = head ? 4 : 2.5;
+  p.ragVx = rand(-push, push) + (src ? (p.x - src.x) * 0.15 : 0);
+  p.ragVz = rand(-push, push) + (src ? (p.z - src.z) * 0.15 : 0);
+  p.ragVy = rand(1.5, 3.5);
+  p.fallen = 0;
   g.stats.kills++;
   if (src === g.player) g.player.charKills = (g.player.charKills || 0) + 1;
   if (p.kind === "civ") { if (src === g.player) { g.stats.civKills++; g.reportCrime(2, "murder", p); g.addAbility(0.06); } dropCash(g, p.x, p.z, Math.floor(rand(30, 400))); }
@@ -223,6 +253,7 @@ export function killPed(g: any, p: Ped, src: Ped | null, head = false) {
   g.onPedKilled?.(p, src);
   if (p === g.player) g.onPlayerDeath();
   g.audio.play("scream", loudness(g, p.x, p.z) * 0.8, g.panFor(p.x, p.z));
+  spawnBlood(g, p.x, p.y + 1.0, p.z, p.ragVx * 0.3, 1.5, p.ragVz * 0.3, head ? 22 : 12);
 }
 
 export function dropCash(g: any, x: number, z: number, amount: number) { dropPickup(g, x, z, "cash", amount); }
