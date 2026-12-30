@@ -476,54 +476,52 @@ function buildHighway(w: World) {
 }
 
 function buildRainbowBridge(w: World) {
-  const road = w.M("road"), pm = w.M("props"), mt = w.M("metal"), em = w.M("emi");
-  const hw = R / 2, concrete = C("#8e9298"), T = 1.4;
-  const segs: [number, number, number, number][] = [[670, 760, 0, 13], [760, 780, 13, 13], [780, 870, 13, 0]];
+  const road = w.M("road"), pm = w.M("props"), mt = w.M("metal");
+  const hw = R / 2, concrete = C("#8e9298");
+  // deck segments that properly follow the height curve
+  const segs: [number, number, number, number][] = [[650, 720, 0, 6], [720, 760, 6, 13], [760, 780, 13, 13], [780, 820, 13, 6], [820, 890, 6, 0]];
   for (const [za, zb, ha, hb] of segs) {
-    // solid deck using boxes for reliable rendering and driving surface
-    const midH = (ha + hb) / 2;
-    road.box(-hw, hw, midH - 0.1, midH + 0.15, za, zb, [0.35, 0.36, 0.38], { scale: 4 });
-    pm.box(-hw, hw, midH - T, midH - 0.05, za, zb, mul(concrete, 0.7), { scale: 3 });
-    w.surfaces.push({ x0: -hw, x1: hw, z0: za, z1: zb, axis: ha === hb ? "none" : "z", h0: ha, h1: hb, hw: false });
-    // continuous railings
-    for (const xc of [-hw + 0.25, hw - 0.25]) {
-      pm.box(xc - 0.18, xc + 0.18, Math.min(ha, hb) - 0.2, Math.max(ha, hb) + 1.0, za, zb, concrete, { scale: 3 });
-      w.addCollider(xc - 0.22, xc + 0.22, za, zb, Math.min(ha, hb) - 0.3, Math.max(ha, hb) + 1.05, false, "brail");
+    const steps = Math.max(2, Math.ceil((zb - za) / 15));
+    for (let i = 0; i < steps; i++) {
+      const z0 = za + (zb - za) * (i / steps);
+      const z1 = za + (zb - za) * ((i + 1) / steps);
+      const h0 = lerp(ha, hb, i / steps);
+      const h1 = lerp(ha, hb, (i + 1) / steps);
+      const h = Math.min(h0, h1);
+      const ht = Math.max(h0, h1) - h + 0.25;
+      road.box(-hw, hw, h, h + ht, z0, z1, [0.32, 0.33, 0.35], { scale: 4 });
+      pm.box(-hw, hw, h - 1.2, h, z0, z1, mul(concrete, 0.65), { scale: 3 });
+      w.surfaces.push({ x0: -hw, x1: hw, z0, z1, axis: "z", h0, h1, hw: false });
+    }
+    // low continuous railings only
+    for (const xc of [-hw + 0.2, hw - 0.2]) {
+      pm.box(xc - 0.12, xc + 0.12, Math.min(ha, hb), Math.max(ha, hb) + 0.9, za, zb, concrete, { scale: 2 });
     }
   }
-  // Towers
+  // towers only (no large blocking piers)
   const tz = 770, steel = C("#e8ecf0");
-  for (const tx of [-hw - 3, hw + 3]) {
-    mt.box(tx - 1.3, tx + 1.3, -4, 82, tz - 1.6, tz + 1.6, steel);
-    w.addCollider(tx - 1.5, tx + 1.5, tz - 1.8, tz + 1.8, -4, 82, false, "tower");
+  for (const tx of [-hw - 2.5, hw + 2.5]) {
+    mt.box(tx - 1.1, tx + 1.1, -2, 78, tz - 1.4, tz + 1.4, steel);
+    w.addCollider(tx - 1.2, tx + 1.2, tz - 1.5, tz + 1.5, -2, 78, false, "tower");
   }
-  mt.box(-hw - 4.3, hw + 4.3, 60, 63, tz - 1.2, tz + 1.2, steel);
-  mt.box(-hw - 4.3, hw + 4.3, 78, 81, tz - 1.2, tz + 1.2, steel);
-  mt.box(-hw - 4.3, hw + 4.3, 40, 42, tz - 1.2, tz + 1.2, steel);
-  // cables (simplified)
-  const peak = 80;
-  for (const cxp of [-hw - 3, hw + 3]) {
-    for (const [zs, ze] of [[670, tz], [tz, 870]] as [number, number][]) {
+  mt.box(-hw - 3.5, hw + 3.5, 58, 61, tz - 1, tz + 1, steel);
+  mt.box(-hw - 3.5, hw + 3.5, 74, 77, tz - 1, tz + 1, steel);
+  // simple cables
+  const peak = 76;
+  for (const cxp of [-hw - 2.5, hw + 2.5]) {
+    for (const [zs, ze] of [[650, tz], [tz, 890]] as [number, number][]) {
       let prev: [number, number, number] | null = null;
-      for (let s = 0; s <= 16; s++) {
-        const t = s / 16, zz = lerp(zs, ze, t);
-        const dist = Math.abs(zz - tz) / 100;
-        const yy = 13 + (peak - 13) * Math.pow(1 - dist, 2);
+      for (let s = 0; s <= 12; s++) {
+        const t = s / 12, zz = lerp(zs, ze, t);
+        const dist = Math.abs(zz - tz) / 120;
+        const yy = 13 + (peak - 13) * Math.max(0, 1 - dist * 1.1);
         const p: [number, number, number] = [cxp, yy, zz];
-        if (prev) mt.beam(prev, p, 0.55, steel);
-        const deckH = zz < 760 ? lerp(0, 13, (zz - 670) / 90) : zz <= 780 ? 13 : lerp(13, 0, (zz - 780) / 90);
-        if (s % 2 === 0 && s > 0 && s < 16) mt.beam([cxp, deckH + 1, zz], p, 0.16, steel);
+        if (prev) mt.beam(prev, p, 0.45, steel);
         prev = p;
       }
     }
   }
-  w.beacons.push([-hw - 3, 83, tz], [hw + 3, 83, tz]);
-  // smaller anchorage supports (no large blocking walls)
-  pm.box(-hw - 2, hw + 2, -4, 2, 700 - 2, 700 + 2, concrete, { scale: 3 });
-  pm.box(-hw - 2, hw + 2, -4, 2, 840 - 2, 840 + 2, concrete, { scale: 3 });
-  pm.box(-hw - 4, hw + 4, -4, 4, tz - 4, tz + 4, concrete, { scale: 3 });
-  w.addCollider(-hw - 4, -hw - 2.5, tz - 4, tz + 4, -4, 4, false, "pier");
-  w.addCollider(hw + 2.5, hw + 4, tz - 4, tz + 4, -4, 4, false, "pier");
+  w.beacons.push([-hw - 2.5, 79, tz], [hw + 2.5, 79, tz]);
 }
 
 function buildRail(w: World) {
