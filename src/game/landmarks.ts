@@ -480,23 +480,18 @@ function buildRainbowBridge(w: World) {
   const hw = R / 2, concrete = C("#8e9298"), T = 1.4;
   const segs: [number, number, number, number][] = [[670, 760, 0, 13], [760, 780, 13, 13], [780, 870, 13, 0]];
   for (const [za, zb, ha, hb] of segs) {
-    road.quad([-hw, ha + 0.02, zb], [hw, hb + 0.02, zb], [hw, ha + 0.02, za], [-hw, ha + 0.02, za], [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], [1, 1, 1]);
-    // fix quad orientation (use explicit box for flat)
-    pm.quad([-hw, ha - T, za], [hw, ha - T, za], [hw, hb - T, zb], [-hw, hb - T, zb], [0, -1, 0], [0, 0, 1, 0, 1, 1, 0, 1], mul(concrete, 0.6));
+    // solid deck using boxes for reliable rendering and driving surface
+    const midH = (ha + hb) / 2;
+    road.box(-hw, hw, midH - 0.1, midH + 0.15, za, zb, [0.35, 0.36, 0.38], { scale: 4 });
+    pm.box(-hw, hw, midH - T, midH - 0.05, za, zb, mul(concrete, 0.7), { scale: 3 });
     w.surfaces.push({ x0: -hw, x1: hw, z0: za, z1: zb, axis: ha === hb ? "none" : "z", h0: ha, h1: hb, hw: false });
-    // simplified continuous railings (fewer pieces for better performance)
-    const step = 20;
-    for (let z = za; z < zb; z += step) {
-      const z2 = Math.min(zb, z + step);
-      const h1 = lerp(ha, hb, (z - za) / (zb - za));
-      const h2 = lerp(ha, hb, (z2 - za) / (zb - za));
-      for (const xc of [-hw + 0.3, hw - 0.3]) {
-        pm.box(xc - 0.2, xc + 0.2, Math.min(h1, h2) - T, Math.max(h1, h2) + 1.05, z, z2, concrete, { scale: 3 });
-        w.addCollider(xc - 0.25, xc + 0.25, z, z2, Math.min(h1, h2) - 0.5, Math.max(h1, h2) + 1.1, false, "brail");
-      }
+    // continuous railings
+    for (const xc of [-hw + 0.25, hw - 0.25]) {
+      pm.box(xc - 0.18, xc + 0.18, Math.min(ha, hb) - 0.2, Math.max(ha, hb) + 1.0, za, zb, concrete, { scale: 3 });
+      w.addCollider(xc - 0.22, xc + 0.22, za, zb, Math.min(ha, hb) - 0.3, Math.max(ha, hb) + 1.05, false, "brail");
     }
   }
-  // near-flat piece underneath from 650..670 handled by node square. Towers
+  // Towers
   const tz = 770, steel = C("#e8ecf0");
   for (const tx of [-hw - 3, hw + 3]) {
     mt.box(tx - 1.3, tx + 1.3, -4, 82, tz - 1.6, tz + 1.6, steel);
@@ -505,33 +500,30 @@ function buildRainbowBridge(w: World) {
   mt.box(-hw - 4.3, hw + 4.3, 60, 63, tz - 1.2, tz + 1.2, steel);
   mt.box(-hw - 4.3, hw + 4.3, 78, 81, tz - 1.2, tz + 1.2, steel);
   mt.box(-hw - 4.3, hw + 4.3, 40, 42, tz - 1.2, tz + 1.2, steel);
-  // cables
+  // cables (simplified)
   const peak = 80;
   for (const cxp of [-hw - 3, hw + 3]) {
     for (const [zs, ze] of [[670, tz], [tz, 870]] as [number, number][]) {
       let prev: [number, number, number] | null = null;
-      for (let s = 0; s <= 24; s++) {
-        const t = s / 24, zz = lerp(zs, ze, t);
+      for (let s = 0; s <= 16; s++) {
+        const t = s / 16, zz = lerp(zs, ze, t);
         const dist = Math.abs(zz - tz) / 100;
-        const yy = 13 + (peak - 13) * Math.pow(1 - dist, 2) * 1.0 + 0.0;
+        const yy = 13 + (peak - 13) * Math.pow(1 - dist, 2);
         const p: [number, number, number] = [cxp, yy, zz];
-        if (prev) mt.beam(prev, p, 0.7, steel);
-        // suspender + rainbow lights
+        if (prev) mt.beam(prev, p, 0.55, steel);
         const deckH = zz < 760 ? lerp(0, 13, (zz - 670) / 90) : zz <= 780 ? 13 : lerp(13, 0, (zz - 780) / 90);
-        if (s % 3 === 0 && s > 0 && s < 24) mt.beam([cxp, deckH + 1, zz], p, 0.18, steel);
-        const hue = (s / 24 + (cxp > 0 ? 0.5 : 0)) % 1;
-        const cc = new THREE.Color().setHSL(hue, 1, 0.55);
-        if (s % 2 === 0 && s > 0) em.box(cxp - 0.3, cxp + 0.3, yy - 0.15, yy + 0.4, zz - 0.3, zz + 0.3, [cc.r * 2.2, cc.g * 2.2, cc.b * 2.2], { sides: true, top: false });
+        if (s % 2 === 0 && s > 0 && s < 16) mt.beam([cxp, deckH + 1, zz], p, 0.16, steel);
         prev = p;
       }
     }
   }
   w.beacons.push([-hw - 3, 83, tz], [hw + 3, 83, tz]);
-  // anchorage blocks & supports
-  for (const [zc] of [[700], [840]]) pm.box(-hw - 6, hw + 6, -4, -1.5, zc - 3, zc + 3, concrete, { scale: 4 });
-  pm.box(-hw - 6, hw + 6, -4, 6, tz - 6, tz + 6, concrete, { scale: 4 });
-  w.addCollider(-hw - 6, -hw - 3.2, tz - 6, tz + 6, -4, 6, false, "pier");
-  w.addCollider(hw + 3.2, hw + 6, tz - 6, tz + 6, -4, 6, false, "pier");
+  // smaller anchorage supports (no large blocking walls)
+  pm.box(-hw - 2, hw + 2, -4, 2, 700 - 2, 700 + 2, concrete, { scale: 3 });
+  pm.box(-hw - 2, hw + 2, -4, 2, 840 - 2, 840 + 2, concrete, { scale: 3 });
+  pm.box(-hw - 4, hw + 4, -4, 4, tz - 4, tz + 4, concrete, { scale: 3 });
+  w.addCollider(-hw - 4, -hw - 2.5, tz - 4, tz + 4, -4, 4, false, "pier");
+  w.addCollider(hw + 2.5, hw + 4, tz - 4, tz + 4, -4, 4, false, "pier");
 }
 
 function buildRail(w: World) {
