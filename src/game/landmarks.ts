@@ -484,14 +484,16 @@ function buildRainbowBridge(w: World) {
     // fix quad orientation (use explicit box for flat)
     pm.quad([-hw, ha - T, za], [hw, ha - T, za], [hw, hb - T, zb], [-hw, hb - T, zb], [0, -1, 0], [0, 0, 1, 0, 1, 1, 0, 1], mul(concrete, 0.6));
     w.surfaces.push({ x0: -hw, x1: hw, z0: za, z1: zb, axis: ha === hb ? "none" : "z", h0: ha, h1: hb, hw: false });
-    const step = 10;
+    // simplified continuous railings (fewer pieces for better performance)
+    const step = 20;
     for (let z = za; z < zb; z += step) {
-      const z2 = Math.min(zb, z + step), h1 = lerp(ha, hb, (z - za) / (zb - za)), h2 = lerp(ha, hb, (z2 - za) / (zb - za));
-      for (const xc of [-hw + 0.25, hw - 0.25]) {
-        pm.box(xc - 0.25, xc + 0.25, Math.min(h1, h2) - T, Math.max(h1, h2) + 1.1, z, z2, concrete, { scale: 3 });
-        w.addCollider(xc - 0.3, xc + 0.3, z, z2, Math.min(h1, h2) - 0.6, Math.max(h1, h2) + 1.15, false, "brail");
+      const z2 = Math.min(zb, z + step);
+      const h1 = lerp(ha, hb, (z - za) / (zb - za));
+      const h2 = lerp(ha, hb, (z2 - za) / (zb - za));
+      for (const xc of [-hw + 0.3, hw - 0.3]) {
+        pm.box(xc - 0.2, xc + 0.2, Math.min(h1, h2) - T, Math.max(h1, h2) + 1.05, z, z2, concrete, { scale: 3 });
+        w.addCollider(xc - 0.25, xc + 0.25, z, z2, Math.min(h1, h2) - 0.5, Math.max(h1, h2) + 1.1, false, "brail");
       }
-      for (let q = 0; q < 2; q++) { const zz = z + 2 + q * 5; for (const lane of [-5]) w.M("mark").quad([lane - 0.15, lerp(h1, h2, (zz - z) / step) + 0.05, zz + 2.2], [lane + 0.15, lerp(h1, h2, (zz - z) / step) + 0.05, zz + 2.2], [lane + 0.15, lerp(h1, h2, (zz - z) / step) + 0.05, zz], [lane - 0.15, lerp(h1, h2, (zz - z) / step) + 0.05, zz], [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], [1, 1, 1]); }
     }
   }
   // near-flat piece underneath from 650..670 handled by node square. Towers
@@ -516,10 +518,10 @@ function buildRainbowBridge(w: World) {
         if (prev) mt.beam(prev, p, 0.7, steel);
         // suspender + rainbow lights
         const deckH = zz < 760 ? lerp(0, 13, (zz - 670) / 90) : zz <= 780 ? 13 : lerp(13, 0, (zz - 780) / 90);
-        if (s % 2 === 0 && s > 0 && s < 24) mt.beam([cxp, deckH + 1, zz], p, 0.18, steel);
+        if (s % 3 === 0 && s > 0 && s < 24) mt.beam([cxp, deckH + 1, zz], p, 0.18, steel);
         const hue = (s / 24 + (cxp > 0 ? 0.5 : 0)) % 1;
         const cc = new THREE.Color().setHSL(hue, 1, 0.55);
-        if (s > 0) em.box(cxp - 0.35, cxp + 0.35, yy - 0.2, yy + 0.5, zz - 0.35, zz + 0.35, [cc.r * 2.4, cc.g * 2.4, cc.b * 2.4], { sides: true, top: false });
+        if (s % 2 === 0 && s > 0) em.box(cxp - 0.3, cxp + 0.3, yy - 0.15, yy + 0.4, zz - 0.3, zz + 0.3, [cc.r * 2.2, cc.g * 2.2, cc.b * 2.2], { sides: true, top: false });
         prev = p;
       }
     }

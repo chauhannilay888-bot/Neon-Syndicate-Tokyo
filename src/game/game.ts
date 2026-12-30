@@ -795,7 +795,13 @@ export class Game {
     w.mag--; p.fireCd = 1 / def.rate;
     const o = new THREE.Vector3(p.x, p.y + 1.45, p.z);
     p.yaw += wrapPi(this.camYaw - p.yaw) * 0.8;
-    fireGun(this, p, o, this.aimDir(), def, moving > 0 ? 1.3 : 1);
+    // fire exactly toward the crosshair aim point from the actual muzzle
+    const muzzle = new THREE.Vector3();
+    if (p.human.gun) p.human.muzzleWorld(muzzle); else muzzle.copy(o);
+    const dir = this.aimPoint.clone().sub(muzzle);
+    if (dir.lengthSq() < 1) dir.copy(this.camera.getWorldDirection(new THREE.Vector3()));
+    else dir.normalize();
+    fireGun(this, p, o, dir, def, moving > 0 ? 1.3 : 1);
     if (def.type === "launcher") { p.reloadT = def.reload; }
     void rdt;
   }

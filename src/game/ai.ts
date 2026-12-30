@@ -108,6 +108,7 @@ export function updatePeds(g: any, dt: number) {
     if (p.kind === "char") { pedPhysics(g, p, dt); animatePed(g, p, dt, d); continue; }
     if (p.dead || p.stun > 0) {
       deadOrStunned(g, p, dt);
+      animatePed(g, p, dt, d); // apply fall pose so bodies don't freeze upright
       continue;
     }
     if (p.kind === "civ") civAI(g, p, dt);
