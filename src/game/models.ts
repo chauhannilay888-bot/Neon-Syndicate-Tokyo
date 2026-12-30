@@ -18,12 +18,12 @@ function boxG(w: number, h: number, d: number, x: number, y: number, z: number, 
   const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return paint(g.toNonIndexed(), color);
 }
 function capG(r: number, len: number, x: number, y: number, z: number, color: string | number) {
-  const g = new THREE.CapsuleGeometry(r, len, 2, 6); g.translate(x, y, z); return paint(g.toNonIndexed(), color);
+  const g = new THREE.CapsuleGeometry(r, len, 4, 12); g.translate(x, y, z); return paint(g.toNonIndexed(), color);
 }
 function sphG(r: number, x: number, y: number, z: number, color: string | number, sy = 1) {
-  const g = new THREE.SphereGeometry(r, 8, 6); g.scale(1, sy, 1); g.translate(x, y, z); return paint(g.toNonIndexed(), color);
+  const g = new THREE.SphereGeometry(r, 16, 12); g.scale(1, sy, 1); g.translate(x, y, z); return paint(g.toNonIndexed(), color);
 }
-function cylG(rt: number, rb: number, h: number, x: number, y: number, z: number, color: string | number, seg = 16) {
+function cylG(rt: number, rb: number, h: number, x: number, y: number, z: number, color: string | number, seg = 24) {
   const g = new THREE.CylinderGeometry(rt, rb, h, seg); g.translate(x, y, z); return paint(g.toNonIndexed(), color);
 }
 /** Hexahedron with rectangular bottom (y0) and top (y1); z ranges differ to slope windshield/rear */
@@ -55,7 +55,17 @@ export interface Outfit {
   skin: string; hair: string; top: string; bottom: string; jacket?: string | null;
   female?: boolean; build?: number; hairStyle?: number; hat?: string | null; accent?: string;
 }
-export const humanMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.02, envMapIntensity: 0.7 });
+export const humanMat = new THREE.MeshPhysicalMaterial({
+  vertexColors: true,
+  roughness: 0.55,
+  metalness: 0.0,
+  clearcoat: 0.15,
+  clearcoatRoughness: 0.4,
+  envMapIntensity: 1.1,
+  sheen: 0.3,
+  sheenRoughness: 0.5,
+  sheenColor: new THREE.Color(0xffe0d0)
+});
 const partCache = new Map<string, { torso: THREE.BufferGeometry; arm: THREE.BufferGeometry; thigh: THREE.BufferGeometry; shin: THREE.BufferGeometry }>();
 
 function buildParts(o: Outfit) {
@@ -84,6 +94,18 @@ function buildParts(o: Outfit) {
   // head
   t.push(cylG(0.055, 0.06, 0.1, 0, 0.64, 0, o.skin));
   t.push(sphG(0.125, 0, 0.78, 0, o.skin, 1.12));
+  // facial features for realism
+  const eyeY = 0.82, eyeZ = 0.11;
+  t.push(sphG(0.028, -0.045, eyeY, eyeZ, "#f8f4f0")); // left eye white
+  t.push(sphG(0.028, 0.045, eyeY, eyeZ, "#f8f4f0")); // right eye white
+  t.push(sphG(0.012, -0.045, eyeY, eyeZ + 0.01, "#2a1a0a")); // left pupil
+  t.push(sphG(0.012, 0.045, eyeY, eyeZ + 0.01, "#2a1a0a")); // right pupil
+  t.push(boxG(0.08, 0.008, 0.01, 0, eyeY + 0.035, eyeZ + 0.01, "#3a2a1a")); // eyebrows
+  t.push(sphG(0.018, 0, eyeY - 0.025, eyeZ + 0.02, o.skin, 0.7)); // nose
+  t.push(boxG(0.04, 0.012, 0.01, 0, eyeY - 0.06, eyeZ + 0.015, "#c07060")); // mouth
+  // ears
+  t.push(sphG(0.035, -0.12, 0.78, 0, o.skin, 0.6));
+  t.push(sphG(0.035, 0.12, 0.78, 0, o.skin, 0.6));
   const hs = o.hairStyle ?? 0, hc = o.hair;
   if (style === "swat") t.push(sphG(0.15, 0, 0.8, 0, "#1a1c22", 1.0), boxG(0.22, 0.07, 0.05, 0, 0.78, 0.12, "#05080c"));
   else if (style === "cop") { t.push(sphG(0.136, 0, 0.8, -0.01, hc, 0.9)); t.push(boxG(0.27, 0.05, 0.2, 0, 0.88, 0.04, "#1d2c4d")); t.push(boxG(0.28, 0.02, 0.1, 0, 0.865, 0.15, "#101018")); }
@@ -159,66 +181,76 @@ export class Human {
   }
   pose(dt: number, p: PoseIn) {
     const b = this.outfit.build ?? 1;
-    this.phase += p.speed * dt * (p.speed > 4.5 ? 1.35 : 1.9);
-    const amp = clamp(p.speed / 3.2, 0, 1.25) * (p.crouch ? 0.6 : 1);
+    this.phase += p.speed * dt * (p.speed > 4.5 ? 1.4 : 2.1);
+    const amp = clamp(p.speed / 3.5, 0, 1.4) * (p.crouch ? 0.55 : 1);
     const s = Math.sin(this.phase), c = Math.cos(this.phase);
-    this.lieSmooth += (p.lie - this.lieSmooth) * Math.min(1, dt * 9);
-    let hipY = 0.92, tx = 0, armLx = s * 0.7 * amp, armRx = -s * 0.7 * amp, armLz = 0, armRz = 0;
-    let thL = -s * 0.75 * amp, thR = s * 0.75 * amp, shL = Math.max(0, s) * 0.9 * amp + (p.speed > 0.2 ? 0.08 : 0), shR = Math.max(0, -s) * 0.9 * amp + (p.speed > 0.2 ? 0.08 : 0);
-    tx = 0.14 * amp + (p.speed > 4.5 ? 0.12 : 0);
-    hipY += Math.abs(c) * 0.04 * amp;
-    if (p.crouch) { hipY -= 0.3; thL = thR = -1.05; shL = shR = 1.5; tx += 0.25; }
+    const s2 = Math.sin(this.phase * 2);
+    this.lieSmooth += (p.lie - this.lieSmooth) * Math.min(1, dt * 8);
+    let hipY = 0.95, tx = 0.08 * amp, armLx = s * 0.65 * amp, armRx = -s * 0.65 * amp, armLz = s2 * 0.15 * amp, armRz = -s2 * 0.15 * amp;
+    let thL = -s * 0.85 * amp, thR = s * 0.85 * amp, shL = Math.max(0, s) * 1.1 * amp + (p.speed > 0.15 ? 0.12 : 0.05), shR = Math.max(0, -s) * 1.1 * amp + (p.speed > 0.15 ? 0.12 : 0.05);
+    // natural hip sway and torso counter-rotation
+    const sway = s * 0.12 * amp;
+    this.hips.rotation.z = sway * 0.6;
+    this.torso.rotation.z = -sway * 0.4;
+    hipY += Math.abs(c) * 0.06 * amp + Math.sin(this.phase * 0.5) * 0.015; // breathing + bounce
+    tx += Math.abs(s) * 0.05 * amp;
+    if (p.crouch) { hipY -= 0.32; thL = thR = -1.1; shL = shR = 1.6; tx += 0.3; }
     if (p.seated) {
-      hipY = p.bike ? 0.78 : 0.42; thL = thR = p.bike ? -1.2 : -1.5; shL = shR = p.bike ? 1.6 : 1.5; tx = p.bike ? 0.5 : 0;
-      if (p.driving) { armLx = armRx = p.bike ? -1.1 : -1.15; armLz = 0.1; armRz = -0.1; } else { armLx = armRx = -0.5; }
-      if (p.sitIdle) { armLx = armRx = -0.2; }
+      hipY = p.bike ? 0.82 : 0.45; thL = thR = p.bike ? -1.25 : -1.55; shL = shR = p.bike ? 1.65 : 1.55; tx = p.bike ? 0.55 : 0.1;
+      if (p.driving) { armLx = armRx = p.bike ? -1.15 : -1.2; armLz = 0.15; armRz = -0.15; } else { armLx = armRx = -0.45; }
+      if (p.sitIdle) { armLx = armRx = -0.15; }
     }
     if (p.swim) {
-      hipY = 0.48;
-      const sw = this.phase * 1.8;
-      thL = Math.sin(sw) * 0.7; thR = Math.sin(sw + Math.PI) * 0.7;
-      shL = 0.3 + Math.abs(Math.sin(sw)) * 0.4; shR = 0.3 + Math.abs(Math.sin(sw + Math.PI)) * 0.4;
-      armLx = -2.2 + Math.sin(sw) * 0.9; armRx = -2.2 + Math.sin(sw + Math.PI) * 0.9;
-      armLz = Math.sin(sw) * 0.3; armRz = -Math.sin(sw + Math.PI) * 0.3;
-      tx = 0.65 + Math.sin(sw * 0.5) * 0.1;
+      hipY = 0.52;
+      const sw = this.phase * 1.7;
+      thL = Math.sin(sw) * 0.75; thR = Math.sin(sw + Math.PI) * 0.75;
+      shL = 0.35 + Math.abs(Math.sin(sw)) * 0.45; shR = 0.35 + Math.abs(Math.sin(sw + Math.PI)) * 0.45;
+      armLx = -2.1 + Math.sin(sw) * 0.85; armRx = -2.1 + Math.sin(sw + Math.PI) * 0.85;
+      armLz = Math.sin(sw) * 0.35; armRz = -Math.sin(sw + Math.PI) * 0.35;
+      tx = 0.7 + Math.sin(sw * 0.5) * 0.12;
     }
-    if (p.cower) { hipY -= 0.35; thL = thR = -1.2; shL = shR = 1.6; armLx = armRx = -2.4; armLz = 0.5; armRz = -0.5; tx = 0.5; }
-    if (p.phone) { armRx = -2.2; armRz = 0.3; }
+    if (p.cower) { hipY -= 0.38; thL = thR = -1.25; shL = shR = 1.65; armLx = armRx = -2.5; armLz = 0.55; armRz = -0.55; tx = 0.55; }
+    if (p.phone) { armRx = -2.15; armRz = 0.35; }
     // aiming / weapons
     if (p.aim && p.hasGun && !p.seated) {
-      armRx = -Math.PI / 2 - p.aimPitch; armRz = 0;
-      if (p.twoHand) { armLx = -Math.PI / 2 - p.aimPitch + 0.15; armLz = -0.55; } else armLx = s * 0.2 * amp;
-      tx = Math.max(tx * 0.5, 0);
+      armRx = -Math.PI / 2 - p.aimPitch; armRz = 0.05;
+      if (p.twoHand) { armLx = -Math.PI / 2 - p.aimPitch + 0.12; armLz = -0.5; } else armLx = s * 0.15 * amp;
+      tx = Math.max(tx * 0.4, 0.05);
     } else if (p.hasGun && !p.seated && !p.aim) {
-      armRx = -0.5 + (p.twoHand ? -0.5 : 0); if (p.twoHand) { armLx = -0.9; armLz = -0.3; }
+      armRx = -0.45 + (p.twoHand ? -0.45 : 0); if (p.twoHand) { armLx = -0.85; armLz = -0.25; }
     }
-    if (p.aim && p.seated && p.hasGun) { armRx = -Math.PI / 2 - p.aimPitch; armRz = 0.35; }
+    if (p.aim && p.seated && p.hasGun) { armRx = -Math.PI / 2 - p.aimPitch; armRz = 0.4; }
     if (p.melee >= 0 && p.melee <= 1) {
       const m = p.melee;
       if (this.gunId === "katana" || this.gunId === "bat") {
-        armRx = -3.2 + m * 3.1; armRz = -0.4 + m * 0.6;
-        armLx = -0.8 + Math.sin(m * Math.PI) * 0.5;
-        tx += Math.sin(m * Math.PI) * 0.45;
+        armRx = -3.1 + m * 3.0; armRz = -0.35 + m * 0.55;
+        armLx = -0.75 + Math.sin(m * Math.PI) * 0.45;
+        tx += Math.sin(m * Math.PI) * 0.5;
       } else {
-        // punch sequence
-        const punch = Math.sin(Math.min(1, m * 1.8) * Math.PI);
-        armRx = -Math.PI / 2 * punch; armRz = punch * 0.3;
-        armLx = 0.4 - punch * 0.9; armLz = -punch * 0.2;
-        tx += punch * 0.25;
+        const punch = Math.sin(Math.min(1, m * 1.7) * Math.PI);
+        armRx = -Math.PI / 2 * punch; armRz = punch * 0.25;
+        armLx = 0.35 - punch * 0.85; armLz = -punch * 0.15;
+        tx += punch * 0.3;
       }
     }
-    if (p.throwT !== undefined && p.throwT >= 0 && p.throwT <= 1) { armRx = -3.0 + p.throwT * 2.8; }
-    const k = Math.min(1, dt * 14);
+    if (p.throwT !== undefined && p.throwT >= 0 && p.throwT <= 1) { armRx = -2.9 + p.throwT * 2.7; }
+    const k = Math.min(1, dt * 12);
     const lerpR = (o: THREE.Object3D, ax: number, az = 0) => { o.rotation.x += (ax - o.rotation.x) * k; o.rotation.z += (az - o.rotation.z) * k; };
     lerpR(this.armL, armLx, armLz); lerpR(this.armR, armRx, armRz);
     lerpR(this.thighL, thL); lerpR(this.thighR, thR); lerpR(this.shinL, shL); lerpR(this.shinR, shR);
     this.torso.rotation.x += (tx - this.torso.rotation.x) * k;
-    this.hips.position.y += (hipY - this.hips.position.y) * Math.min(1, dt * 12);
+    this.hips.position.y += (hipY - this.hips.position.y) * Math.min(1, dt * 10);
     // whole-body tilt for dead / roll
     this.tilt.rotation.x = -this.lieSmooth * Math.PI / 2 + (p.roll > 0 ? p.roll * Math.PI * 2 : 0);
-    this.tilt.position.y = this.lieSmooth * 0.18 + (p.roll > 0 ? 0.5 * Math.sin(p.roll * Math.PI) * 0 : 0);
+    this.tilt.position.y = this.lieSmooth * 0.2 + (p.roll > 0 ? 0.5 * Math.sin(p.roll * Math.PI) * 0 : 0);
     this.tilt.position.z = 0;
-    if (p.roll > 0) { this.tilt.position.y = 0.7 * (1 - Math.cos(p.roll * Math.PI * 2)) * 0.35; this.tilt.rotation.x = p.roll * Math.PI * 2; }
+    if (p.roll > 0) { this.tilt.position.y = 0.75 * (1 - Math.cos(p.roll * Math.PI * 2)) * 0.4; this.tilt.rotation.x = p.roll * Math.PI * 2; }
+    // subtle head look / idle
+    if (!p.seated && !p.aim && p.speed < 0.5) {
+      this.torso.rotation.y = Math.sin(this.phase * 0.3) * 0.08;
+    } else {
+      this.torso.rotation.y *= 0.9;
+    }
     void b;
   }
 }
