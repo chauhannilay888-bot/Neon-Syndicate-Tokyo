@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { VehicleDef } from "./config";
 import { clamp } from "./util";
 import { makeBlobShadow } from "./pbr";
+import { instantiate, pickModel, type ClipName, type Pool } from "./characters";
 let blobTex: THREE.Texture | null = null;
 
 // ---------- geometry helpers ----------
@@ -54,204 +55,331 @@ export interface Outfit {
   style: "casual" | "suit" | "school" | "cop" | "swat" | "kimono" | "worker" | "gang" | "tourist" | "hero";
   skin: string; hair: string; top: string; bottom: string; jacket?: string | null;
   female?: boolean; build?: number; hairStyle?: number; hat?: string | null; accent?: string;
+  /** character file; chosen on first use and kept so saves and shop changes keep the same person */
+  model?: string;
+  tintTop?: string; tintBottom?: string; tintHair?: string;
 }
-export const humanMat = new THREE.MeshPhysicalMaterial({
-  vertexColors: true,
-  roughness: 0.55,
-  metalness: 0.0,
-  clearcoat: 0.15,
-  clearcoatRoughness: 0.4,
-  envMapIntensity: 1.1,
-  sheen: 0.3,
-  sheenRoughness: 0.5,
-  sheenColor: new THREE.Color(0xffe0d0)
-});
-const partCache = new Map<string, { torso: THREE.BufferGeometry; arm: THREE.BufferGeometry; thigh: THREE.BufferGeometry; shin: THREE.BufferGeometry }>();
+/** material for held weapons */
+export const humanMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35, envMapIntensity: 1.0 });
 
-function buildParts(o: Outfit) {
-  const key = JSON.stringify(o);
-  const hit = partCache.get(key);
-  if (hit) return hit;
-  const b = o.build ?? 1, f = o.female;
-  const sw = 0.2 * b, tw = 0.44 * b * (f ? 0.9 : 1);
-  const top = o.jacket || o.top;
-  const t: THREE.BufferGeometry[] = [];
-  const style = o.style;
-  const torsoColor = style === "cop" ? "#1d2c4d" : style === "swat" ? "#14161c" : style === "worker" ? "#e8e8e8" : style === "school" ? (f ? "#f2f2f4" : "#14151b") : top;
-  // tapered torso (broad shoulders → narrower waist) with rounded shoulder caps instead of a plain box
-  t.push(taper(tw * 0.86, tw * 1.05, 0.01, 0.61, -0.1 * b, 0.1 * b, -0.125 * b, 0.125 * b, torsoColor));
-  for (const sx of [-1, 1]) t.push(sphG(0.078 * b, sx * tw * 0.52, 0.55, 0, style === "cop" ? "#1d2c4d" : style === "swat" ? "#14161c" : style === "worker" ? "#e8e8e8" : o.top === top ? top : top));
-  t.push(taper(tw * 0.9, tw * 0.84, -0.1, 0.12, -0.1 * b, 0.1 * b, -0.1 * b, 0.1 * b, style === "kimono" ? o.top : o.bottom)); // pelvis
-  // shirt/ tie / details
-  if (style === "suit") { t.push(boxG(0.1, 0.35, 0.02, 0, 0.42, 0.125 * b, "#f2f2f4")); t.push(boxG(0.04, 0.26, 0.02, 0, 0.4, 0.14 * b, "#a8121e")); }
-  if (style === "cop") { t.push(boxG(tw * 0.97, 0.06, 0.26 * b, 0, 0.0, 0, "#111")); t.push(boxG(0.12, 0.08, 0.02, 0.1, 0.5, 0.125 * b, "#d8b030")); t.push(boxG(tw, 0.2, 0.245 * b, 0, 0.5, 0, "#bcd0ec")); }
-  if (style === "swat") { t.push(boxG(tw * 1.12, 0.5, 0.3 * b, 0, 0.33, 0.02, "#22262e")); t.push(boxG(0.34, 0.14, 0.06, 0, 0.3, 0.17 * b, "#33383f")); }
-  if (style === "worker") { t.push(boxG(tw * 1.02, 0.4, 0.25 * b, 0, 0.28, 0, "#ff8a1a")); }
-  if (style === "school") { if (f) { t.push(boxG(tw * 1.2, 0.22, 0.3 * b, 0, -0.1, 0, "#1c2a5a")); t.push(boxG(0.2, 0.12, 0.03, 0, 0.5, 0.13 * b, "#a82030")); } }
-  if (style === "kimono") { t.push(boxG(tw * 1.15, 0.9, 0.3 * b, 0, -0.3, 0, o.top)); t.push(boxG(tw * 1.08, 0.16, 0.32 * b, 0, 0.08, 0, o.accent || "#d8b040")); }
-  if (style === "tourist") { t.push(boxG(0.3, 0.34, 0.12, 0, 0.32, -0.18 * b, o.accent || "#c04a2a")); }
-  if (style === "gang") { t.push(boxG(tw * 1.03, 0.1, 0.25 * b, 0, 0.58, 0, "#111")); }
-  // head
-  t.push(cylG(0.055, 0.06, 0.1, 0, 0.64, 0, o.skin));
-  t.push(sphG(0.125, 0, 0.78, 0, o.skin, 1.12));
-  // facial features for realism
-  const eyeY = 0.82, eyeZ = 0.11;
-  t.push(sphG(0.028, -0.045, eyeY, eyeZ, "#f8f4f0")); // left eye white
-  t.push(sphG(0.028, 0.045, eyeY, eyeZ, "#f8f4f0")); // right eye white
-  t.push(sphG(0.012, -0.045, eyeY, eyeZ + 0.01, "#2a1a0a")); // left pupil
-  t.push(sphG(0.012, 0.045, eyeY, eyeZ + 0.01, "#2a1a0a")); // right pupil
-  t.push(boxG(0.08, 0.008, 0.01, 0, eyeY + 0.035, eyeZ + 0.01, "#3a2a1a")); // eyebrows
-  t.push(sphG(0.018, 0, eyeY - 0.025, eyeZ + 0.02, o.skin, 0.7)); // nose
-  t.push(boxG(0.04, 0.012, 0.01, 0, eyeY - 0.06, eyeZ + 0.015, "#c07060")); // mouth
-  // ears
-  t.push(sphG(0.035, -0.12, 0.78, 0, o.skin, 0.6));
-  t.push(sphG(0.035, 0.12, 0.78, 0, o.skin, 0.6));
-  const hs = o.hairStyle ?? 0, hc = o.hair;
-  if (style === "swat") t.push(sphG(0.15, 0, 0.8, 0, "#1a1c22", 1.0), boxG(0.22, 0.07, 0.05, 0, 0.78, 0.12, "#05080c"));
-  else if (style === "cop") { t.push(sphG(0.136, 0, 0.8, -0.01, hc, 0.9)); t.push(boxG(0.27, 0.05, 0.2, 0, 0.88, 0.04, "#1d2c4d")); t.push(boxG(0.28, 0.02, 0.1, 0, 0.865, 0.15, "#101018")); }
-  else if (style === "worker") { t.push(sphG(0.145, 0, 0.82, 0, "#f0d020", 0.8), boxG(0.3, 0.02, 0.1, 0, 0.82, 0.14, "#f0d020")); }
-  else if (o.hat) { t.push(sphG(0.14, 0, 0.83, 0, o.hat, 0.75), boxG(0.26, 0.02, 0.1, 0, 0.81, 0.14, o.hat)); }
-  else {
-    t.push(sphG(0.136, 0, 0.8, -0.015, hc, 0.95));
-    if (hs === 1 || f) { t.push(boxG(0.26, f ? 0.38 : 0.16, 0.09, 0, f ? 0.65 : 0.72, -0.1, hc)); }
-    if (hs === 2) t.push(cylG(0.05, 0.08, 0.2, 0, 0.95, -0.02, hc, 6)); // spiky/bun
-    if (hs === 3) t.push(boxG(0.28, 0.06, 0.28, 0, 0.9, 0, hc));
+function poolFor(o: Outfit): Pool {
+  switch (o.style) {
+    case "cop": return "cop";
+    case "swat": return "swat";
+    case "gang": return "gang";
+    case "worker": return "worker";
+    case "suit": return o.female ? "biz_f" : "biz_m";
+    default: return o.female ? "civ_f" : "civ_m";
   }
-  if (style === "hero" || style === "gang") t.push(boxG(0.24, 0.045, 0.04, 0, 0.78, 0.12, "#0a0a0c")); // shades
-  const torso = merge(t);
-  const sleeve = style === "cop" ? "#1d2c4d" : style === "swat" ? "#14161c" : style === "worker" ? "#e8e8e8" : style === "school" ? (f ? "#f2f2f4" : "#14151b") : style === "kimono" ? o.top : top;
-  const skinSleeve = style === "tourist" || (style === "casual" && !o.jacket && Math.random() < 0.3);
-  const arm = merge([capG(0.055 * b, 0.32, 0, -0.2, 0, sleeve), capG(0.05 * b, 0.22, 0, -0.45, 0.05, skinSleeve ? o.skin : (style === "swat" ? "#14161c" : o.skin)), sphG(0.052 * b, 0, -0.6, 0.07, style === "swat" ? "#101216" : o.skin)].map((g, i) => { if (i === 1) { g.translate(0, 0, 0.02); } return g; }));
-  const legColor = style === "cop" ? "#1d2c4d" : style === "swat" ? "#14161c" : style === "worker" ? "#2a3550" : o.bottom;
-  const thigh = merge([capG(0.075 * b, 0.28, 0, -0.2, 0, legColor)]);
-  const shoe = style === "school" ? "#2a1a14" : style === "kimono" ? "#d0c8b0" : style === "swat" || style === "cop" ? "#0c0c0e" : "#e8e8ec";
-  const shinCol = style === "school" && f ? "#f2f2f4" : legColor;
-  const shin = merge([capG(0.065 * b, 0.28, 0, -0.18, 0, shinCol), boxG(0.1 * b, 0.07, 0.22, 0, -0.42, 0.05, shoe)]);
-  const res = { torso, arm, thigh, shin };
-  partCache.set(key, res);
-  return res;
 }
 
 export interface PoseIn {
   speed: number; aim: boolean; aimPitch: number; seated: boolean; driving: boolean; dead: boolean; swim: boolean; crouch: boolean;
   melee: number; twoHand: boolean; hasGun: boolean; lie: number; roll: number; bike?: boolean; sprint?: boolean; throwT?: number; cower?: boolean; phone?: boolean; sitIdle?: boolean;
+  air?: boolean; mood?: Mood;
 }
+export type Mood = "neutral" | "happy" | "sad" | "angry" | "surprise" | "talk";
+const FACE = ["happy", "sad", "angry", "surprise", "talk"] as const;
+
+const V = () => new THREE.Vector3();
+const _a = V(), _b = V(), _dir = V(), _x = V(), _y = V(), _z = V();
+const _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _qr = new THREE.Quaternion();
+const _m = new THREE.Matrix4();
+
+type Limb = "armL" | "armR" | "foreL" | "foreR" | "thighL" | "thighR" | "shinL" | "shinR";
+const LIMB_BONES: Record<Limb, [string, string]> = {
+  armL: ["Bip01_L_UpperArm", "Bip01_L_Forearm"], foreL: ["Bip01_L_Forearm", "Bip01_L_Hand"],
+  armR: ["Bip01_R_UpperArm", "Bip01_R_Forearm"], foreR: ["Bip01_R_Forearm", "Bip01_R_Hand"],
+  thighL: ["Bip01_L_Thigh", "Bip01_L_Calf"], shinL: ["Bip01_L_Calf", "Bip01_L_Foot"],
+  thighR: ["Bip01_R_Thigh", "Bip01_R_Calf"], shinR: ["Bip01_R_Calf", "Bip01_R_Foot"],
+};
+const LIMBS = Object.keys(LIMB_BONES) as Limb[];
+
+// soft contact shadow that grounds people even where the sun's shadow map is off or coarse
+let contact: { geo: THREE.PlaneGeometry; mat: THREE.MeshBasicMaterial } | null = null;
+function contactShadow() {
+  contact ||= { geo: new THREE.PlaneGeometry(0.85, 0.85).rotateX(-Math.PI / 2), mat: new THREE.MeshBasicMaterial({ map: makeBlobShadow(), transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }) };
+  const m = new THREE.Mesh(contact.geo, contact.mat);
+  m.position.y = 0.02; m.renderOrder = 1;
+  return m;
+}
+
 export class Human {
+  private blob = contactShadow();
+  /** set by the game each frame for distance-based detail */
+  static viewer: THREE.Vector3 | null = null;
   root = new THREE.Group();
-  hips = new THREE.Group();
-  torso: THREE.Mesh; armL = new THREE.Group(); armR = new THREE.Group();
-  thighL = new THREE.Group(); thighR = new THREE.Group(); shinL = new THREE.Group(); shinR = new THREE.Group();
-  gunHolder = new THREE.Group(); gun: THREE.Object3D | null = null; gunId = "";
-  phase = Math.random() * 6; lieSmooth = 0; outfit: Outfit;
   tilt = new THREE.Group();
+  hips = new THREE.Group();
+  gunHolder = new THREE.Group(); gun: THREE.Object3D | null = null; gunId = "";
+  phase = Math.random(); lieSmooth = 0; outfit: Outfit;
+  private inst: ReturnType<typeof instantiate>;
+  private mixer: THREE.AnimationMixer;
+  private actions = {} as Record<ClipName, THREE.AnimationAction>;
+  private weights = {} as Record<ClipName, number>;
+  private limbDir = {} as Record<Limb, THREE.Vector3>;
+  private limbW = {} as Record<Limb, number>;
+  private lean = 0; private face = [0, 0, 0, 0, 0]; private blinkT = Math.random() * 4; private t = Math.random() * 10;
+  private skipped = 0; private skipN = 0; private shadows = true; private far = false;
+  private idleClip: ClipName = Math.random() < 0.25 ? "look" : "idle";
+
   constructor(o: Outfit) {
+    o.model ||= pickModel(poolFor(o));
     this.outfit = o;
-    const p = buildParts(o);
-    const b = o.build ?? 1;
-    this.torso = new THREE.Mesh(p.torso, humanMat);
-    this.torso.position.y = 0;
-    this.hips.position.y = 0.92;
-    this.hips.add(this.torso);
-    const mk = (geo: THREE.BufferGeometry) => { const m = new THREE.Mesh(geo, humanMat); m.castShadow = true; return m; };
-    this.torso.castShadow = true;
-    this.armL.position.set(0.27 * b, 0.56, 0); this.armR.position.set(-0.27 * b, 0.56, 0);
-    this.armL.add(mk(p.arm)); const ar = mk(p.arm); this.armR.add(ar);
-    this.hips.add(this.armL, this.armR);
-    this.thighL.position.set(0.1 * b, 0, 0); this.thighR.position.set(-0.1 * b, 0, 0);
-    this.thighL.add(mk(p.thigh)); this.thighR.add(mk(p.thigh));
-    this.shinL.position.y = -0.46; this.shinR.position.y = -0.46;
-    this.shinL.add(mk(p.shin)); this.shinR.add(mk(p.shin));
-    this.thighL.add(this.shinL); this.thighR.add(this.shinR);
-    this.hips.add(this.thighL, this.thighR);
-    this.gunHolder.position.set(0, -0.52, 0.03); this.gunHolder.rotation.x = Math.PI / 2;
-    this.armR.add(this.gunHolder);
+    this.inst = instantiate(o.model);
+    const b = o.style === "hero" ? (o.build ?? 1) : 1;
+    // height and build variety: the same face never stands at quite the same size twice
+    const h = o.style === "hero" ? (o.female ? 0.99 : 1) : 0.95 + Math.random() * 0.09;
+    this.inst.scene.scale.set(h * (1 + (b - 1) * 0.55), h, h * (1 + (b - 1) * 0.55));
+    this.hips.add(this.inst.scene);
     this.tilt.add(this.hips);
-    this.root.add(this.tilt);
+    this.root.add(this.tilt, this.gunHolder, this.blob);
+    this.mixer = new THREE.AnimationMixer(this.inst.scene);
+    for (const k of Object.keys(this.inst.clips) as ClipName[]) {
+      const a = this.mixer.clipAction(this.inst.clips[k].clip);
+      a.play(); a.setEffectiveWeight(0); a.time = Math.random() * a.getClip().duration;
+      this.actions[k] = a; this.weights[k] = 0;
+    }
+    this.weights.idle = 1;
+    for (const l of LIMBS) { this.limbDir[l] = new THREE.Vector3(0, -1, 0); this.limbW[l] = 0; }
+    for (const m of this.inst.lod[0].concat(this.inst.lod[1])) {
+      m.receiveShadow = false;
+    }
+    this.applyTint();
+    this.setLod(0);
+    this.actions.idle.setEffectiveWeight(1);
+    this.mixer.update(0);
+    // culling bounds need posed bone matrices; widened because poses move outside them
+    this.inst.scene.updateMatrixWorld(true);
+    for (const m of this.inst.lod[0].concat(this.inst.lod[1])) { m.computeBoundingSphere(); m.boundingSphere!.radius *= 1.6; }
   }
+
+  private applyTint() {
+    const o = this.outfit;
+    if (!o.tintTop && !o.tintBottom && !o.tintHair) return;
+    for (const m of this.inst.lod[0].concat(this.inst.lod[1])) {
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (mat.name === "body") {
+        const own = mat.clone(), src = mat.userData.tint;
+        own.onBeforeCompile = (s, r) => { mat.onBeforeCompile(s, r); s.uniforms.uTop = { value: new THREE.Color(o.tintTop || "#000") }; s.uniforms.uBottom = { value: new THREE.Color(o.tintBottom || "#000") }; s.uniforms.uAmt = { value: new THREE.Vector2(o.tintTop ? 0.9 : 0, o.tintBottom ? 0.9 : 0) }; };
+        own.customProgramCacheKey = () => "tint" + o.tintTop + o.tintBottom;
+        own.userData.tint = src; m.material = own;
+      } else if (mat.name === "opacity" && o.tintHair) { const own = mat.clone(); own.color.set(o.tintHair); m.material = own; }
+    }
+  }
+
+  /** free the per-person GPU bone texture (geometry and textures are shared) */
+  dispose() {
+    this.mixer.stopAllAction();
+    for (const m of this.inst.lod[0].concat(this.inst.lod[1])) m.skeleton.dispose();
+  }
+  private setLod(level: number) {
+    for (const m of this.inst.lod[0]) m.visible = level === 0;
+    for (const m of this.inst.lod[1]) m.visible = level === 1;
+  }
+  setShadows(on: boolean) {
+    this.shadows = on;
+    for (const m of this.inst.lod[0].concat(this.inst.lod[1])) m.castShadow = on && !this.far;
+  }
+
   setGun(id: string | null) {
     if (this.gunId === (id || "")) return;
     this.gunId = id || "";
     if (this.gun) { this.gunHolder.remove(this.gun); this.gun = null; }
-    if (id && id !== "fist") { this.gun = buildGun(id); this.gunHolder.add(this.gun); }
+    if (id && id !== "fist") { this.gun = buildGun(id); this.gunHolder.add(this.gun); this.placeGun(); }
   }
   muzzleWorld(out: THREE.Vector3) {
     this.gunHolder.updateWorldMatrix(true, false);
     const len = this.gunId === "sniper" ? 1.0 : this.gunId === "rifle" || this.gunId === "rpg" ? 0.75 : this.gunId === "smg" || this.gunId === "shotgun" ? 0.55 : 0.3;
-    return out.set(0, len, 0.0).applyMatrix4(this.gunHolder.matrixWorld);
+    return out.set(0, 0, len).applyMatrix4(this.gunHolder.matrixWorld);
   }
+
+  /** put the weapon in the right hand, barrel along the forearm */
+  private placeGun() {
+    const hand = this.inst.bones.get("Bip01_R_Hand"), fore = this.inst.bones.get("Bip01_R_Forearm"), tip = this.inst.bones.get("Bip01_R_Finger2");
+    if (!hand || !fore) return;
+    this.root.updateWorldMatrix(true, false); this.tilt.updateWorldMatrix(false, true);
+    hand.getWorldPosition(_a); fore.getWorldPosition(_b);
+    _z.copy(_a).sub(_b).normalize();
+    _y.set(0, 1, 0).addScaledVector(_z, -_z.y);
+    if (_y.lengthSq() < 0.01) _y.set(0, 0, 1);
+    _y.normalize(); _x.crossVectors(_y, _z);
+    _m.makeBasis(_x, _y, _z); _qw.setFromRotationMatrix(_m);
+    this.root.getWorldQuaternion(_qr);
+    this.gunHolder.quaternion.copy(_qr).invert().multiply(_qw);
+    if (tip) { tip.getWorldPosition(_b); _a.lerp(_b, 0.6); }
+    this.gunHolder.position.copy(this.root.worldToLocal(_a));
+  }
+
+  /** point a limb segment along a direction given in character space (+z forward, +y up, +x the character's left) */
+  private drive(limb: Limb, weight: number) {
+    const [bn, cn] = LIMB_BONES[limb];
+    const bone = this.inst.bones.get(bn), child = this.inst.bones.get(cn);
+    if (!bone || !child || weight < 0.01) return;
+    bone.updateWorldMatrix(true, true);
+    bone.getWorldPosition(_a); child.getWorldPosition(_b);
+    _b.sub(_a).normalize();
+    this.tilt.getWorldQuaternion(_qr);
+    _dir.copy(this.limbDir[limb]).normalize().applyQuaternion(_qr);
+    _q.setFromUnitVectors(_b, _dir);
+    bone.getWorldQuaternion(_qw); bone.parent!.getWorldQuaternion(_qp);
+    _qw.premultiply(_q);
+    _qp.invert().multiply(_qw);
+    bone.quaternion.slerp(_qp, weight);
+  }
+
   pose(dt: number, p: PoseIn) {
-    const b = this.outfit.build ?? 1;
-    this.phase += p.speed * dt * (p.speed > 4.5 ? 1.4 : 2.1);
-    const amp = clamp(p.speed / 3.5, 0, 1.4) * (p.crouch ? 0.55 : 1);
-    const s = Math.sin(this.phase), c = Math.cos(this.phase);
-    const s2 = Math.sin(this.phase * 2);
+    // ---- level of detail ----
+    let d = 0;
+    if (Human.viewer) d = Math.hypot(this.root.position.x - Human.viewer.x, this.root.position.z - Human.viewer.z);
+    if (p.seated) d = Math.max(0, d); // seated positions are vehicle-local
+    const hero = this.outfit.style === "hero";
+    const far = !hero && !p.seated && d > 22;
+    if (far !== this.far) { this.far = far; this.setShadows(this.shadows); }
+    this.setLod(far ? 1 : 0);
+    this.blob.visible = !p.seated && !p.swim && !p.air && p.lie < 0.5 && d < 45;
+    // distant people animate at a lower rate
+    this.skipped += dt;
+    const every = hero || p.seated ? 1 : d > 60 ? 4 : d > 35 ? 2 : 1;
+    if (++this.skipN % every !== 0) return;
+    dt = Math.min(0.15, this.skipped); this.skipped = 0;
+    this.t += dt;
     this.lieSmooth += (p.lie - this.lieSmooth) * Math.min(1, dt * 8);
-    let hipY = 0.95, tx = 0.08 * amp, armLx = s * 0.65 * amp, armRx = -s * 0.65 * amp, armLz = s2 * 0.15 * amp, armRz = -s2 * 0.15 * amp;
-    let thL = -s * 0.85 * amp, thR = s * 0.85 * amp, shL = Math.max(0, s) * 1.1 * amp + (p.speed > 0.15 ? 0.12 : 0.05), shR = Math.max(0, -s) * 1.1 * amp + (p.speed > 0.15 ? 0.12 : 0.05);
-    // natural hip sway and torso counter-rotation
-    const sway = s * 0.12 * amp;
-    this.hips.rotation.z = sway * 0.6;
-    this.torso.rotation.z = -sway * 0.4;
-    hipY += Math.abs(c) * 0.06 * amp + Math.sin(this.phase * 0.5) * 0.015; // breathing + bounce
-    tx += Math.abs(s) * 0.05 * amp;
-    if (p.crouch) { hipY -= 0.32; thL = thR = -1.1; shL = shR = 1.6; tx += 0.3; }
+
+    // ---- base motion-capture clips ----
+    const sp = p.speed, moving = !p.seated && !p.swim && p.lie < 0.5;
+    const w: Record<ClipName, number> = { idle: 0, look: 0, walk: 0, run: 0, sit: 0, talk: 0, phone: 0, crouch: 0 };
+    const walkV = this.inst.clips.walk.speed || 1.4, runV = this.inst.clips.run.speed || 3.6;
+    if (p.seated) w.sit = 1;
+    else {
+      const move = moving ? clamp((sp - 0.08) / 0.7, 0, 1) : 0;
+      const run = clamp((sp - walkV * 1.25) / (runV * 0.95 - walkV * 1.25), 0, 1);
+      w.walk = move * (1 - run); w.run = move * run;
+      const still = 1 - move;
+      if (p.crouch && !p.swim) w.crouch = still;
+      else if (p.phone) w.phone = still;
+      else if (p.mood === "talk") w.talk = still;
+      else w[this.idleClip] = still;
+      if (p.swim || p.lie > 0.5) { w.walk = w.run = 0; w.idle = 1; }
+    }
+    const k = Math.min(1, dt * 9);
+    let sum = 0;
+    for (const n of Object.keys(this.actions) as ClipName[]) { this.weights[n] += (w[n] - this.weights[n]) * k; sum += this.weights[n]; }
+    // walk and run share one stride phase so blending between them never scissors the legs
+    const stride = this.weights.walk + this.weights.run;
+    const runMix = stride > 0.001 ? this.weights.run / stride : 0;
+    const cycle = THREE.MathUtils.lerp(this.actions.walk.getClip().duration, this.actions.run.getClip().duration, runMix);
+    const clipV = THREE.MathUtils.lerp(walkV, runV, runMix);
+    this.phase = (this.phase + (dt / cycle) * clamp(sp / clipV, 0.55, 1.7)) % 1;
+    for (const n of Object.keys(this.actions) as ClipName[]) {
+      const a = this.actions[n];
+      a.setEffectiveWeight(this.weights[n] / (sum || 1));
+      if (n === "walk" || n === "run") { a.time = this.phase * a.getClip().duration; a.timeScale = 0; }
+    }
+    this.mixer.update(dt);
+
+    // ---- procedural layers (actions the capture library has no clips for) ----
+    const want = {} as Record<Limb, number>;
+    for (const l of LIMBS) want[l] = 0;
+    const set = (l: Limb, x: number, y: number, z: number, wt = 1) => { this.limbDir[l].set(x, y, z); want[l] = wt; };
+    const arm = (s: "L" | "R", upper: [number, number, number], fore: [number, number, number], wt = 1) => { set(`arm${s}`, ...upper, wt); set(`fore${s}`, ...fore, wt); };
+    let lean = 0, hipDrop = 0;
+    const cp = Math.cos(p.aimPitch), spit = Math.sin(p.aimPitch);
+    if (p.crouch && !p.seated && sp > 0.2) { hipDrop = 0.22; lean = 0.35; set("thighL", 0.05, -0.75, 0.65, 0.45); set("thighR", -0.05, -0.75, 0.65, 0.45); }
     if (p.seated) {
-      hipY = p.bike ? 0.82 : 0.45; thL = thR = p.bike ? -1.25 : -1.55; shL = shR = p.bike ? 1.65 : 1.55; tx = p.bike ? 0.55 : 0.1;
-      if (p.driving) { armLx = armRx = p.bike ? -1.15 : -1.2; armLz = 0.15; armRz = -0.15; } else { armLx = armRx = -0.45; }
-      if (p.sitIdle) { armLx = armRx = -0.15; }
+      if (p.driving) {
+        const y = p.bike ? -0.35 : -0.45;
+        arm("L", [0.2, y, 0.8], [-0.15, p.bike ? -0.2 : 0.15, 0.95]); arm("R", [-0.2, y, 0.8], [0.15, p.bike ? -0.2 : 0.15, 0.95]);
+        if (p.bike) { lean = 0.5; set("thighL", 0.3, -0.35, 0.85); set("thighR", -0.3, -0.35, 0.85); set("shinL", 0.05, -0.95, -0.3); set("shinR", -0.05, -0.95, -0.3); }
+        if (p.sitIdle) want.armL = want.armR = want.foreL = want.foreR = 0;
+      }
+    }
+    if (p.air && !p.swim && !p.seated) {
+      set("thighL", 0.05, -0.6, 0.75); set("shinL", 0, -0.75, -0.65); set("thighR", -0.05, -0.95, 0.2); set("shinR", 0, -0.7, -0.7);
+      arm("L", [0.6, -0.6, 0.2], [0.3, -0.1, 0.9], 0.7); arm("R", [-0.6, -0.6, 0.2], [-0.3, -0.1, 0.9], 0.7);
     }
     if (p.swim) {
-      hipY = 0.52;
-      const sw = this.phase * 1.7;
-      thL = Math.sin(sw) * 0.75; thR = Math.sin(sw + Math.PI) * 0.75;
-      shL = 0.35 + Math.abs(Math.sin(sw)) * 0.45; shR = 0.35 + Math.abs(Math.sin(sw + Math.PI)) * 0.45;
-      armLx = -2.1 + Math.sin(sw) * 0.85; armRx = -2.1 + Math.sin(sw + Math.PI) * 0.85;
-      armLz = Math.sin(sw) * 0.35; armRz = -Math.sin(sw + Math.PI) * 0.35;
-      tx = 0.7 + Math.sin(sw * 0.5) * 0.12;
+      const s = this.t * 4.5; lean = 1.15;
+      arm("L", [0.35, Math.sin(s) * 0.6, Math.cos(s)], [0.2, Math.sin(s + 0.5) * 0.6, Math.cos(s + 0.5)]);
+      arm("R", [-0.35, -Math.sin(s) * 0.6, -Math.cos(s)], [-0.2, -Math.sin(s + 0.5) * 0.6, -Math.cos(s + 0.5)]);
+      set("thighL", 0.05, -0.55, -0.8 + Math.sin(s * 1.4) * 0.35); set("thighR", -0.05, -0.55, -0.8 - Math.sin(s * 1.4) * 0.35);
+      set("shinL", 0, -0.4, -0.9); set("shinR", 0, -0.4, -0.9);
     }
-    if (p.cower) { hipY -= 0.38; thL = thR = -1.25; shL = shR = 1.65; armLx = armRx = -2.5; armLz = 0.55; armRz = -0.55; tx = 0.55; }
-    if (p.phone) { armRx = -2.15; armRz = 0.35; }
-    // aiming / weapons
-    if (p.aim && p.hasGun && !p.seated) {
-      armRx = -Math.PI / 2 - p.aimPitch; armRz = 0.05;
-      if (p.twoHand) { armLx = -Math.PI / 2 - p.aimPitch + 0.12; armLz = -0.5; } else armLx = s * 0.15 * amp;
-      tx = Math.max(tx * 0.4, 0.05);
-    } else if (p.hasGun && !p.seated && !p.aim) {
-      armRx = -0.45 + (p.twoHand ? -0.45 : 0); if (p.twoHand) { armLx = -0.85; armLz = -0.25; }
+    if (p.cower) {
+      hipDrop = 0.4; lean = 0.6;
+      arm("L", [0.35, 0.35, 0.8], [-0.6, 0.75, -0.1]); arm("R", [-0.35, 0.35, 0.8], [0.6, 0.75, -0.1]);
+      set("thighL", 0.1, -0.35, 0.9); set("thighR", -0.1, -0.35, 0.9); set("shinL", 0, -0.75, -0.65); set("shinR", 0, -0.75, -0.65);
     }
-    if (p.aim && p.seated && p.hasGun) { armRx = -Math.PI / 2 - p.aimPitch; armRz = 0.4; }
+    if (p.aim && p.hasGun) {
+      arm("R", [-0.12, spit - 0.08, cp], [0.06, spit, cp]);
+      if (p.twoHand) arm("L", [0.05, spit - 0.45, cp * 0.85], [-0.55, spit + 0.12, cp * 0.8]);
+    } else if (p.hasGun && !p.seated && !p.swim) {
+      if (p.twoHand) { arm("R", [-0.18, -0.92, 0.1], [0.45, -0.15, 0.85]); arm("L", [0.2, -0.75, 0.55], [-0.6, -0.05, 0.75]); }
+      else set("foreR", -0.05, -0.9, 0.4, 0.5);
+    }
     if (p.melee >= 0 && p.melee <= 1) {
       const m = p.melee;
       if (this.gunId === "katana" || this.gunId === "bat") {
-        armRx = -3.1 + m * 3.0; armRz = -0.35 + m * 0.55;
-        armLx = -0.75 + Math.sin(m * Math.PI) * 0.45;
-        tx += Math.sin(m * Math.PI) * 0.5;
+        const a = 2.4 - m * 3.0; // overhead to low follow-through
+        arm("R", [-0.25, Math.sin(a), Math.cos(a)], [0.1, Math.sin(a - 0.4), Math.cos(a - 0.4)]);
+        arm("L", [0.1, Math.sin(a) * 0.8, Math.cos(a) * 0.8 + 0.2], [-0.5, Math.sin(a - 0.4), Math.cos(a - 0.4)], 0.8);
+        lean = Math.sin(m * Math.PI) * 0.35;
       } else {
-        const punch = Math.sin(Math.min(1, m * 1.7) * Math.PI);
-        armRx = -Math.PI / 2 * punch; armRz = punch * 0.25;
-        armLx = 0.35 - punch * 0.85; armLz = -punch * 0.15;
-        tx += punch * 0.3;
+        const x = Math.sin(Math.min(1, m * 1.7) * Math.PI);
+        arm("R", [-0.3 + x * 0.25, -0.7 + x * 0.65, -0.15 + x], [0.3 - x * 0.2, 0.55 - x * 0.45, 0.7 + x * 0.3]);
+        arm("L", [0.35, -0.75, 0.35], [-0.35, 0.65, 0.6], 0.8);
+        lean = x * 0.22;
       }
     }
-    if (p.throwT !== undefined && p.throwT >= 0 && p.throwT <= 1) { armRx = -2.9 + p.throwT * 2.7; }
-    const k = Math.min(1, dt * 12);
-    const lerpR = (o: THREE.Object3D, ax: number, az = 0) => { o.rotation.x += (ax - o.rotation.x) * k; o.rotation.z += (az - o.rotation.z) * k; };
-    lerpR(this.armL, armLx, armLz); lerpR(this.armR, armRx, armRz);
-    lerpR(this.thighL, thL); lerpR(this.thighR, thR); lerpR(this.shinL, shL); lerpR(this.shinR, shR);
-    this.torso.rotation.x += (tx - this.torso.rotation.x) * k;
-    this.hips.position.y += (hipY - this.hips.position.y) * Math.min(1, dt * 10);
-    // whole-body tilt for dead / roll
-    this.tilt.rotation.x = -this.lieSmooth * Math.PI / 2 + (p.roll > 0 ? p.roll * Math.PI * 2 : 0);
-    this.tilt.position.y = this.lieSmooth * 0.2 + (p.roll > 0 ? 0.5 * Math.sin(p.roll * Math.PI) * 0 : 0);
-    this.tilt.position.z = 0;
-    if (p.roll > 0) { this.tilt.position.y = 0.75 * (1 - Math.cos(p.roll * Math.PI * 2)) * 0.4; this.tilt.rotation.x = p.roll * Math.PI * 2; }
-    // subtle head look / idle
-    if (!p.seated && !p.aim && p.speed < 0.5) {
-      this.torso.rotation.y = Math.sin(this.phase * 0.3) * 0.08;
-    } else {
-      this.torso.rotation.y *= 0.9;
+    if (p.throwT !== undefined && p.throwT >= 0 && p.throwT <= 1) {
+      const a = 2.6 - p.throwT * 2.6;
+      arm("R", [-0.35, Math.sin(a), Math.cos(a)], [0, Math.sin(a - 0.3), Math.cos(a - 0.3)]);
     }
-    void b;
+    const bk = Math.min(1, dt * 14);
+    this.lean += (lean - this.lean) * bk;
+    const spine = this.inst.bones.get("Bip01_Spine");
+    if (spine && Math.abs(this.lean) > 0.01) {
+      spine.updateWorldMatrix(true, false);
+      this.tilt.getWorldQuaternion(_qr);
+      _q.setFromAxisAngle(_x.set(1, 0, 0).applyQuaternion(_qr), this.lean);
+      spine.getWorldQuaternion(_qw); spine.parent!.getWorldQuaternion(_qp);
+      spine.quaternion.copy(_qp.invert().multiply(_qw.premultiply(_q)));
+    }
+    for (const l of LIMBS) { this.limbW[l] += (want[l] - this.limbW[l]) * bk; this.drive(l, this.limbW[l]); }
+
+    // ---- hip height: seats, water and crouches ----
+    const root01 = this.inst.bones.get("Bip01");
+    const clipHip = (root01 ? root01.position.y : 0.92) * this.inst.scene.scale.y;
+    let hy = -hipDrop;
+    if (p.seated) hy = (p.bike ? 0.82 : 0.5) - clipHip;
+    else if (p.swim) hy = -0.4;
+    this.hips.position.y += (hy - this.hips.position.y) * Math.min(1, dt * 10);
+    // whole-body tilt for dead / roll
+    this.tilt.rotation.x = -this.lieSmooth * Math.PI / 2;
+    this.tilt.position.y = this.lieSmooth * 0.14;
+    if (p.roll > 0) { this.tilt.rotation.x = p.roll * Math.PI * 2; this.tilt.position.y = 0.3 * (1 - Math.cos(p.roll * Math.PI * 2)); }
+
+    if (!far) this.updateFace(dt, p);
+    if (this.gun) this.placeGun();
+  }
+
+  private updateFace(dt: number, p: PoseIn) {
+    const mood: Mood = p.cower ? "surprise" : p.mood || (p.aim || p.melee >= 0 ? "angry" : "neutral");
+    const k = Math.min(1, dt * 7);
+    FACE.forEach((n, i) => {
+      let target = mood === n ? 1 : 0;
+      if (n === "talk" && (mood === "talk" || p.phone)) target = Math.max(0, Math.sin(this.t * 11) * 0.6 + Math.sin(this.t * 7.3) * 0.5);
+      this.face[i] += (target - this.face[i]) * (n === "talk" ? Math.min(1, dt * 20) : k);
+    });
+    this.blinkT -= dt;
+    if (this.blinkT < -0.14) this.blinkT = 1.8 + Math.random() * 3.5;
+    const blink = p.dead || this.blinkT < 0 ? 1 : 0;
+    for (const m of this.inst.lod[0]) {
+      const inf = m.morphTargetInfluences, dict = m.morphTargetDictionary;
+      if (!inf || !dict) continue;
+      FACE.forEach((n, i) => { inf[dict[n]] = this.face[i]; });
+      inf[dict.blink] = blink;
+    }
   }
 }
 

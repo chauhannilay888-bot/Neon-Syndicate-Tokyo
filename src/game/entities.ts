@@ -343,8 +343,7 @@ export class Ped {
     this.group = this.human.root;
     this.kind = kind;
     this.walkSpeed = rand(1.2, 1.7);
-    this.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = false; });
-    this.human.torso.castShadow = true;
+    this.human.setShadows(true);
   }
   get weapon() { return this.weapons[this.cur] || null; }
   get def() { return this.weapon ? WEAPON_BY_ID[this.weapon.id] : WEAPON_BY_ID.fist; }

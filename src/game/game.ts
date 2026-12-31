@@ -10,6 +10,7 @@ import { GameAudio } from "./audio";
 import { Particles, SkidMarks, Tracers } from "./effects";
 import { Ped, Vehicle } from "./entities";
 import { Human, bodyMat } from "./models";
+import { preloadCharacters, heroModel } from "./characters";
 import { store, settings, saveSettings } from "./store";
 import { clamp, damp, lerp, wrapPi, rand, fmtMoney, pick } from "./util";
 import { spawnPed, removePed, spawnVehicle, removeVehicle, updatePeds, updateTraffic, updatePolice, pedPhysics, makeCivOutfit, makeGangOutfit } from "./ai";
@@ -99,6 +100,9 @@ export class Game {
     this.applyQuality();
     this.audio.onTrack = (s) => { this.nowPlaying = s; };
     // characters
+    store.set({ loadMsg: "Loading people…", loadPct: 0.9 });
+    await preloadCharacters((k) => store.set({ loadPct: 0.9 + k * 0.1 }));
+    Human.viewer = this.camera.position;
     this.spawnCharacters();
     this.env.refreshEnv();
     this.setupTitleCamera();
@@ -215,7 +219,7 @@ export class Game {
   // ------------------------------------------------------------ CHARACTERS / SPAWN
   spawnCharacters() {
     this.chars = CHARACTERS.map((c, i) => {
-      const p = new Ped({ style: "hero", skin: c.skin, hair: c.hair, top: c.top, bottom: c.bottom, jacket: c.jacket, female: c.female, build: c.build, hairStyle: i === 2 ? 1 : i === 1 ? 3 : 0 }, "char");
+      const p = new Ped({ style: "hero", skin: c.skin, hair: c.hair, top: c.top, bottom: c.bottom, jacket: c.jacket, female: c.female, build: c.build, hairStyle: i === 2 ? 1 : i === 1 ? 3 : 0, model: heroModel(i) }, "char");
       p.charId = c.id; p.maxHp = 200; p.hp = 200; p.name = c.short; p.walkSpeed = 1.4;
       p.giveWeapon("fist");
       p.giveWeapon("pistol", 150);
@@ -1179,13 +1183,13 @@ export class Game {
     if (id === "onigiri") { done(); p.hp = Math.min(p.maxHp, p.hp + 40); return; }
     if (id === "bento") { done(); p.hp = p.maxHp; return; }
     if (id === "energy") { done(); this.ability = Math.min(1, this.ability + 0.25); return; }
-    if (id.startsWith("o_")) { done(); const col = () => "#" + new THREE.Color().setHSL(Math.random(), 0.6, 0.45).getHexString(); const o = { ...p.human.outfit }; if (id === "o_jacket") o.jacket = col(); if (id === "o_top") o.top = col(); if (id === "o_bottom") o.bottom = col(); if (id === "o_hair") o.hair = col(); this.rebuildHuman(p, o); return; }
+    if (id.startsWith("o_")) { done(); const col = () => "#" + new THREE.Color().setHSL(Math.random(), 0.6, 0.45).getHexString(); const o = { ...p.human.outfit }; if (id === "o_jacket" || id === "o_top") o.tintTop = col(); if (id === "o_bottom") o.tintBottom = col(); if (id === "o_hair") o.tintHair = col(); this.rebuildHuman(p, o); return; }
   }
   rebuildHuman(p: Ped, o: any) {
     const parent = p.group.parent; const old = p.human;
     const h = new Human(o); h.root.position.copy(old.root.position); h.root.rotation.copy(old.root.rotation);
-    parent?.remove(old.root); parent?.add(h.root); p.human = h; p.group = h.root; h.setGun(p.weapon?.id ?? null);
-    h.root.traverse((x: any) => { if (x.isMesh) x.castShadow = false; }); h.torso.castShadow = true;
+    parent?.remove(old.root); old.dispose(); parent?.add(h.root); p.human = h; p.group = h.root; h.setGun(p.weapon?.id ?? null);
+    h.setShadows(true);
   }
 
   // ------------------------------------------------------------ DEATH / RESPAWN
@@ -1459,7 +1463,7 @@ export class Game {
       const raw = localStorage.getItem("neon-syndicate-save"); if (!raw) return false;
       const d = JSON.parse(raw);
       this.cash = d.cash; this.stats = { ...this.stats, ...d.stats }; this.env.setHour(d.hour); this.env.day = d.day || 1; this.ability = d.ability || 0;
-      for (const s of d.chars) { const c = this.chars.find((q) => q.charId === s.id); if (!c) continue; c.x = s.x; c.z = s.z; c.hp = s.hp; c.armor = s.armor; c.weapons = s.weapons; c.cur = s.cur; c.y = this.world.groundAt(c.x, c.z, 5); c.dead = false; c.syncGun(); if (s.outfit) this.rebuildHuman(c, s.outfit); }
+      for (const s of d.chars) { const c = this.chars.find((q) => q.charId === s.id); if (!c) continue; c.x = s.x; c.z = s.z; c.hp = s.hp; c.armor = s.armor; c.weapons = s.weapons; c.cur = s.cur; c.y = this.world.groundAt(c.x, c.z, 5); c.dead = false; c.syncGun(); if (s.outfit) this.rebuildHuman(c, { ...c.human.outfit, ...s.outfit }); }
       this.missions.load(d.missions);
       this.switchChar(d.char, true);
       this.spawnPersonalVehicle("ren", "sport", "#e4002b"); this.spawnPersonalVehicle("goro", "suv", "#1b1b20"); this.spawnPersonalVehicle("mika", "scooter", "#c84bff");

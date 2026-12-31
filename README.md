@@ -21,3 +21,7 @@ npm run build
 5. Output directory: `dist`
 
 The `vercel.json` is already configured for SPA routing.
+
+## Characters
+People in the game are Microsoft Rocketbox avatars (MIT, see `public/characters/LICENSE.md`).
+To rebuild them: `node tools/characters/convert.mjs <rocketbox-checkout> public/characters`, then keep `src/game/roster.json` the same as `tools/characters/roster.json`.

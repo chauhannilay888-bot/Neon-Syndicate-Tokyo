@@ -46,6 +46,7 @@ export function spawnPed(g: any, x: number, z: number, outfit?: Outfit, kind: Pe
 }
 export function removePed(g: any, p: Ped) {
   g.scene.remove(p.group);
+  p.human.dispose();
   const i = g.peds.indexOf(p); if (i >= 0) g.peds.splice(i, 1);
   if (p.vehicle) { if (p.vehicle.driver === p) p.vehicle.driver = null; p.vehicle.passengers = p.vehicle.passengers.filter((q) => q !== p); }
 }
@@ -141,6 +142,8 @@ function animatePed(g: any, p: Ped, dt: number, dist: number) {
   p.human.pose(dt, {
     speed: sp, aim: aimingGun, aimPitch: p.aimPitch, seated: false, driving: false, dead: p.dead, swim: p.swim, crouch: p.crouch, melee: p.meleeT, twoHand: p.def.twoHand,
     hasGun: !!p.weapon && p.def.type !== "melee", lie: p.dead || p.stun > 0 ? 1 : 0, roll: p.rollT > 0 ? p.rollT : 0, cower: p.state === "cower", phone: p.state === "idle" && p.phoneT > 0, throwT: p.throwT,
+    air: p.vy !== 0 && !p.dead,
+    mood: p.dead ? "neutral" : p.state === "flee" ? "surprise" : p.hostile ? "angry" : p.objective && p.state === "idle" ? "talk" : p.state === "idle" && p.waitT > 0 && p.id % 3 === 0 ? "talk" : p.kind === "civ" && p.id % 5 === 0 ? "happy" : "neutral",
   });
   if (p.throwT >= 0) { p.throwT += dt * 2.2; if (p.throwT > 1) p.throwT = -1; }
   p.syncTransform();
