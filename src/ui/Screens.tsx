@@ -32,7 +32,7 @@ function Title() {
           <div className="mt-6 w-[540px] panel p-5 text-base leading-snug">
             <div className="font-orb text-sm text-cyan-300 mb-2">THE STORY</div>
             Three outsiders, one syndicate, one sleepless city. <b>Ren Hayashi</b> drives, <b>Goro Mizuno</b> breaks things, <b>Mika Arai</b> never misses. Take jobs from the enigmatic <b>Madame Kuroi</b>, outrun the <b>Metro Police</b>, and take down the Crimson Koi.
-            <div className="mt-3 text-sm opacity-70">NEON SYNDICATE: TOKYO is an original game made for the browser. Every character, vehicle, weapon, brand, mission and piece of music is original and procedurally generated. Landmarks are loosely inspired by real Tokyo districts.</div>
+            <div className="mt-3 text-sm opacity-70">NEON SYNDICATE: THE FALL OF TOKYO — Three lives. One conspiracy. A city built on lies.</div>
             <button className="btn mt-4" onClick={() => setPanel("main")}>Back</button>
           </div>
         )}

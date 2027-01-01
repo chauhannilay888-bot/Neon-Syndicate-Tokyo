@@ -10,7 +10,7 @@ import { GameAudio } from "./audio";
 import { Particles, SkidMarks, Tracers } from "./effects";
 import { Ped, Vehicle } from "./entities";
 import { Human, bodyMat } from "./models";
-import { preloadCharacters, heroModel } from "./characters";
+import { NarrativeManager } from "./story/narrative";
 import { store, settings, saveSettings } from "./store";
 import { clamp, damp, lerp, wrapPi, rand, fmtMoney, pick } from "./util";
 import { spawnPed, removePed, spawnVehicle, removeVehicle, updatePeds, updateTraffic, updatePolice, pedPhysics, makeCivOutfit, makeGangOutfit } from "./ai";
@@ -41,6 +41,7 @@ export class Game {
   settings = settings;
   fx!: { smoke: Particles; fire: Particles; tracers: Tracers; skid: SkidMarks };
   missions!: MissionSystem;
+  narrative!: NarrativeManager;
   peds: Ped[] = [];
   vehicles: Vehicle[] = [];
   pickups: any[] = [];
@@ -75,6 +76,7 @@ export class Game {
   lookBack = false; carCamYawLag = 0;
   moveSpeedAvg = 0; rollCd = 0; fireHeld = false;
   initialized = false;
+  cinematicActive = false;
 
   // ------------------------------------------------------------ INIT
   async init(canvas: HTMLCanvasElement) {
@@ -97,6 +99,7 @@ export class Game {
     store.set({ loadMsg: "Generating Tokyo…", loadPct: 0.02 });
     await this.world.build((p, m) => store.set({ loadPct: p, loadMsg: m }));
     this.missions = new MissionSystem(this);
+    this.narrative = new NarrativeManager(this);
     this.makeMarkers();
     this.hideList = [this.fx.smoke.points, this.fx.fire.points, this.fx.tracers.lines, this.fx.skid.mesh, this.env.rain, ...this.markerPool];
     this.reflect = new PlanarReflections(this.scene, this.world.waterMesh, this.world.waterNormal, this.hideList);
@@ -273,6 +276,7 @@ export class Game {
       const p = this.player; p.hp = p.maxHp; p.armor = 0;
       this.env.setHour(19.5); this.env.weather = "clear"; this.env.weatherTarget = "clear"; this.env.rainAmt = 0; this.env.cover = 0.1;
       this.missions.reset();
+      this.narrative.startNewGame();
       // starter ride parked nearby
       this.spawnPersonalVehicle("ren", "sport", "#e4002b");
       this.spawnPersonalVehicle("goro", "suv", "#1b1b20");
@@ -659,12 +663,16 @@ export class Game {
     // wheels
     this.updateWheels(rdt);
     // controls
+    if (this.hit("Escape") && this.narrative.cinematic.canSkip()) {
+      this.narrative.skip();
+      return;
+    }
     if (this.hit("KeyM")) { this.pause("map"); return; }
     if (this.hit("KeyT")) { this.pause("phone"); return; }
     if (this.hit("KeyN")) this.cycleRadio(1);
     if (this.hit("KeyV")) this.camMode = (this.camMode + 1) % 3;
     if (this.hit("KeyX") && this.ability >= 0.3 && !this.abilityActive) { this.abilityActive = true; this.audio.play("mission"); this.notify(`${CHARACTERS.find((c) => c.id === p.charId)!.ability} activated`, "good"); }
-    if (!p.dead) {
+    if (!p.dead && !this.cinematicActive) {
       if (this.wheelMode === "none") {
         if (p.vehicle) this.updatePlayerVehicle(dt, rdt); else if (p.stun <= 0) this.updatePlayerFoot(dt, rdt);
       } else { this.stopInputs(); if (!p.vehicle) pedPhysics(this, p, dt); }
@@ -684,9 +692,11 @@ export class Game {
     updateMelee(this, p, dt);
     for (const q of this.peds) if (q !== p && q.meleeT >= 0 && q.kind !== "civ") updateMelee(this, q, dt);
     this.missions.update(rdt, dt);
+    this.narrative.update(rdt);
     this.updateMarkers(rdt);
     this.updateFx(dt, rdt);
-    this.updateCamera(rdt);
+    if (!this.cinematicActive) this.updateCamera(rdt);
+    else this.narrative.cinematic.update(rdt); // cinematic drives camera
     this.updateAudio(rdt);
     this.updateHudData(rdt);
     this.checkRegen(dt);
@@ -1523,6 +1533,7 @@ export class Game {
         v: 1, cash: this.cash, stats: this.stats, hour: this.env.hour, day: this.env.day, char: this.player.charId, ability: this.ability,
         chars: this.chars.map((c) => ({ id: c.charId, x: c.x, z: c.z, hp: c.hp, armor: c.armor, weapons: c.weapons, cur: c.cur, outfit: c.human.outfit })),
         missions: this.missions.serialize(),
+        story: this.narrative.serialize(),
       };
       localStorage.setItem("neon-syndicate-save", JSON.stringify(data));
       store.set({ stats: this.statsView() });
@@ -1536,6 +1547,7 @@ export class Game {
       this.cash = d.cash; this.stats = { ...this.stats, ...d.stats }; this.env.setHour(d.hour); this.env.day = d.day || 1; this.ability = d.ability || 0;
       for (const s of d.chars) { const c = this.chars.find((q) => q.charId === s.id); if (!c) continue; c.x = s.x; c.z = s.z; c.hp = c.maxHp; c.armor = s.armor; c.weapons = s.weapons; c.cur = s.cur; this.ensureLoadout(c); c.y = this.world.groundAt(c.x, c.z, 5); c.dead = false; c.syncGun(); if (s.outfit) this.rebuildHuman(c, { ...c.human.outfit, ...s.outfit }); }
       this.missions.load(d.missions);
+      this.narrative.load(d.story);
       this.switchChar(d.char, true);
       this.spawnPersonalVehicle("ren", "sport", "#e4002b"); this.spawnPersonalVehicle("goro", "suv", "#1b1b20"); this.spawnPersonalVehicle("mika", "scooter", "#c84bff");
       return true;

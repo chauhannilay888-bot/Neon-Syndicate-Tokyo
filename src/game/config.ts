@@ -1,6 +1,6 @@
 // Static game data: city grid, districts, weapons, vehicles, characters, radio stations
 export const GAME_TITLE = "NEON SYNDICATE";
-export const GAME_SUB = "TOKYO";
+export const GAME_SUB = "THE FALL OF TOKYO";
 
 // ---------- City grid ----------
 export const P = 110; // block pitch (m)
@@ -143,9 +143,9 @@ export interface CharDef {
   top: string; bottom: string; jacket: string | null; ability: string; abilityDesc: string; bio: string; build: number; female: boolean;
 }
 export const CHARACTERS: CharDef[] = [
-  { id: "ren", name: "Ren Hayashi", short: "Ren", role: "Getaway Driver", color: "#ff8a1f", skin: "#e0b48f", hair: "#16161a", top: "#e9e9ee", bottom: "#1f2a3c", jacket: "#c8341f", ability: "Slipstream", abilityDesc: "Time slows while driving. Grip and handling are boosted.", bio: "Ex-touge racer from Gunma. Never lost a chase. Quiet, cautious, and owes the wrong people.", build: 1, female: false },
-  { id: "goro", name: "Goro Mizuno", short: "Goro", role: "Enforcer", color: "#2d8cff", skin: "#d6a67f", hair: "#222", top: "#10131a", bottom: "#1a1c22", jacket: "#2b2f3a", ability: "Berserk", abilityDesc: "Take 75% less damage and hit three times as hard.", bio: "Retired sumo wrestler turned club bouncer. Loyal to a fault, explosive when pushed.", build: 1.3, female: false },
-  { id: "mika", name: "Mika Arai", short: "Mika", role: "Hacker & Marksman", color: "#c84bff", skin: "#f0c8a8", hair: "#8a2be2", top: "#202030", bottom: "#2c2c3c", jacket: "#5a1fa0", ability: "Deadeye", abilityDesc: "Slow motion while aiming with steady, accurate fire.", bio: "Former esports champion and the sharpest shot in the Syndicate. Treats the city like a game map.", build: 0.88, female: true },
+  { id: "ren", name: "Ren Takahashi", short: "Ren", role: "The Outsider", color: "#ff8a1f", skin: "#e0b48f", hair: "#16161a", top: "#e9e9ee", bottom: "#1f2a3c", jacket: "#c8341f", ability: "Slipstream", abilityDesc: "Time slows while driving. Grip and handling are boosted.", bio: "27. Calm, observant. Son of detective Kenji Takahashi. Seeks the truth about his father's death and the Black Veil.", build: 1, female: false },
+  { id: "goro", name: "Goro Mizuno", short: "Goro", role: "The Enforcer", color: "#2d8cff", skin: "#d6a67f", hair: "#222", top: "#10131a", bottom: "#1a1c22", jacket: "#2b2f3a", ability: "Berserk", abilityDesc: "Take 75% less damage and hit three times as hard.", bio: "34. Disciplined and loyal. Works for Madame Kuroi while searching for his missing sister Emi.", build: 1.3, female: false },
+  { id: "mika", name: "Mika Kurosawa", short: "Mika", role: "The Ghost", color: "#c84bff", skin: "#f0c8a8", hair: "#8a2be2", top: "#202030", bottom: "#2c2c3c", jacket: "#5a1fa0", ability: "Deadeye", abilityDesc: "Slow motion while aiming with steady, accurate fire.", bio: "29. Analytical cybersecurity specialist. Investigating her father Hiroshi's disappearance and Project Zero.", build: 0.88, female: true },
 ];
 
 // ---------- Radio ----------
