@@ -84,6 +84,7 @@ export function Hud() {
             <path d="M-30 0H-2.5M2.5 0H30M0 -30V-2.5M0 2.5V30" strokeWidth="0.35" />
             <path d="M-24 -1.5v3M-16 -1.5v3M-8 -1.5v3M8 -1.5v3M16 -1.5v3M24 -1.5v3M-1.5 8h3M-1.5 16h3M-1.5 24h3" strokeWidth="0.35" />
             <circle r="0.6" fill="#ff2222" stroke="none" />
+            {h.aimLock && <circle r="7" stroke="#ff2222" strokeWidth="0.7" />}
           </svg>
           <div className="absolute left-1/2 -translate-x-1/2 text-white text-sm hud-shadow" style={{ bottom: "6vmin" }}>Hold SHIFT for extra zoom</div>
           {h.hitMarker > 0 && <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-red-500 text-2xl font-bold">✕</div>}
@@ -94,6 +95,7 @@ export function Hud() {
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
           {/* Aim dot - always visible when holding a gun or aiming */}
           <div className="w-1 h-1 rounded-full bg-red-500 shadow-[0_0_6px_#ff0000,0_0_2px_#fff]" style={{ marginLeft: -3.5, marginTop: -3.5 }} />
+          {h.aimLock && <div className="absolute rounded-full border-2 border-red-500" style={{ width: 24, height: 24, left: "50%", top: "50%", transform: "translate(-50%,-50%)" }} />}
           {/* Crosshair ring when aiming with gun or sniper */}
           <div className="absolute rounded-full border-2 border-white/80" style={{ width: h.aiming ? 36 : 56, height: h.aiming ? 36 : 56, left: "50%", top: "50%", transform: "translate(-50%,-50%)", transition: "all .1s" }} />
           {h.hitMarker > 0 && <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-red-500 text-3xl font-bold" style={{ opacity: Math.min(1, h.hitMarker) }}>✕</div>}

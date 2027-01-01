@@ -80,7 +80,7 @@ export function fireGun(g: any, p: Ped, origin: THREE.Vector3, dir: THREE.Vector
   const focus = isPlayer && g.abilityActive && g.player.charId === "mika" ? 0.2 : 1;
   const aimMul = isPlayer ? (g.aiming ? 0.6 : 1.5) * (p.crouch ? 0.8 : 1) * (g.player.speedNow > 5 ? 1.8 : 1) : 1;
   for (let k = 0; k < pellets; k++) {
-    const sp = scoped ? 0 : def.spread * spreadMul * aimMul * focus;
+    const sp = scoped || (isPlayer && g.aiming && pellets === 1) ? 0 : def.spread * spreadMul * aimMul * focus;
     const d = new THREE.Vector3(dir.x + rand(-sp, sp), dir.y + rand(-sp, sp), dir.z + rand(-sp, sp)).normalize();
     const h = hitscan(g, mx, my, mz, d.x, d.y, d.z, def.range, p, p.vehicle);
     const ex = mx + d.x * h.t, ey = my + d.y * h.t, ez = mz + d.z * h.t;

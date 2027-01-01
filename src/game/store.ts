@@ -23,7 +23,7 @@ export interface HudState {
   wasted: "none" | "wasted" | "busted";
   ability: number; abilityActive: boolean; charId: string; chars: { id: string; name: string; color: string; hp: number }[];
   weapons: { id: string; name: string; mag: number; res: number; owned: boolean; slot: number }[];
-  aiming: boolean; scope: boolean; crosshair: boolean; hitMarker: number;
+  aiming: boolean; scope: boolean; aimLock: boolean; crosshair: boolean; hitMarker: number;
   shop: { title: string; items: ShopItem[] } | null;
   stats: Record<string, string | number>;
   race: { pos: number; total: number; cp: number; cps: number; lap?: number } | null;
@@ -45,7 +45,7 @@ const initial: HudState = {
   radio: "Radio Off", radioFreq: "", radioColor: "#888", nowPlaying: "",
   objective: "", objectiveSub: "", missionName: "", timer: null, subtitle: null, prompt: "", notices: [], banner: null,
   wasted: "none", ability: 0, abilityActive: false, charId: "ren", chars: [], weapons: [],
-  aiming: false, scope: false, crosshair: true, hitMarker: 0, shop: null, stats: {}, race: null,
+  aiming: false, scope: false, aimLock: false, crosshair: true, hitMarker: 0, shop: null, stats: {}, race: null,
   collectibles: 0, stunts: 0, fade: 0, paused: false, locked: false, noLock: false, hudVisible: true,
   focusFx: 0, rageFx: 0, damageFlash: 0, waypoint: false, wheel: "none", wheelSel: -1, tip: "", contacts: [], checkpointDist: 0,
 };

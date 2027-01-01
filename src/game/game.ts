@@ -59,6 +59,7 @@ export class Game {
   cheatBuf = "";
   // camera
   camYaw = 0; camPitch = 0.25; camDist = 4.2; camShake = 0; camKick = 0; camMode = 0; lastMouseT = 0; camBehind = true; fovCur = 68; camTitleT = 0;
+  aimLock: Ped | null = null; aimLockHead = false; lockDrag = 0; lockWait = 0;
   aiming = false; aimPoint = new THREE.Vector3(); hitMarker = 0; damageFlash = 0;
   // ability
   ability = 0; abilityActive = false;
@@ -563,7 +564,8 @@ export class Game {
       u.sunColor.value.copy(env.sun.color).multiplyScalar(env.sunVis > 0.25 ? 1.7 : 0.9);
       u.sunVis.value = env.sunVis;
       u.fogColor.value.copy(env.fog.color);
-      u.fogDensity.value = env.volDensity * (this.scoped ? 0.25 : 1); // haze thinned through the scope u.fogHeight.value = 0.026 + env.fogExtra * 3;
+      u.fogDensity.value = env.volDensity * (this.scoped ? 0.25 : 1); // haze thinned through the scope
+      u.fogHeight.value = 0.026 + env.fogExtra * 3;
       u.night.value = env.night; u.rain.value = env.rainAmt;
       cam.getWorldDirection(this._f);
       const fwd = this._f.dot(env.lightDir);
@@ -744,6 +746,7 @@ export class Game {
     const sens = 0.0022 * settings.sens * (this.scoped ? this.fovCur / settings.fov : this.aiming ? 0.55 : 1);
     this.camYaw -= this.mouseDX * sens;
     this.camPitch = clamp(this.camPitch + this.mouseDY * sens * (settings.invertY ? -1 : 1), -1.3, 1.25);
+    this.updateAimLock(rdt);
     const fw = (this.down("KeyW") ? 1 : 0) - (this.down("KeyS") ? 1 : 0), rt = (this.down("KeyD") ? 1 : 0) - (this.down("KeyA") ? 1 : 0);
     const def = p.def;
     this.aiming = this.mouse[2] && !p.swim && def.type !== "melee" || (this.mouse[2] && def.type === "melee" && false);
@@ -786,6 +789,41 @@ export class Game {
     p.speedNow = Math.hypot(p.vx, p.vz);
     if (this.hit("KeyH") && !p.swim) this.audio.play("beep", 0.2);
   }
+  lockPoint(q: Ped, head: boolean) { return new THREE.Vector3(q.x, q.y + (head ? 1.62 : 1.15) * (q.crouch ? 0.65 : 1), q.z); }
+  canLock(q: Ped) {
+    if (q.dead || q.vehicle || q === this.player) return false;
+    const c = this.camera.position, v = this.lockPoint(q, true).sub(c), d = v.length();
+    if (d > this.player.def.range || d < 2) return false;
+    v.divideScalar(d);
+    return this.world.rayStatic(c.x, c.y, c.z, v.x, v.y, v.z, d) >= d - 0.3;
+  }
+  /** Right mouse near a person locks the crosshair on them and follows; a firm mouse flick lets go. */
+  updateAimLock(rdt: number) {
+    const def = this.player.def;
+    this.lockWait -= rdt;
+    if (!this.mouse[2] || this.player.swim || (def.type !== "gun" && def.type !== "launcher")) { this.aimLock = null; return; }
+    const fwd = new THREE.Vector3(); this.camera.getWorldDirection(fwd);
+    const cp = this.camera.position;
+    this.lockDrag = this.lockDrag * Math.exp(-rdt * 6) + Math.abs(this.mouseDX) + Math.abs(this.mouseDY);
+    if (this.aimLock && (this.lockDrag > 60 || !this.canLock(this.aimLock))) { this.aimLock = null; this.lockWait = 0.35; this.lockDrag = 0; }
+    if (!this.aimLock && this.lockWait <= 0 && this.aiming) {
+      // catch window is a fixed share of the screen, so it stays tight when zoomed
+      let best = (this.camera.fov * Math.PI / 180) * 0.07;
+      for (const q of this.peds as Ped[]) {
+        if (q.dead || q.vehicle || q === this.player) continue;
+        for (const head of [false, true]) {
+          const a = fwd.angleTo(this.lockPoint(q, head).sub(cp));
+          if (a < best && this.canLock(q)) { best = a; this.aimLock = q; this.aimLockHead = head; this.lockDrag = 0; }
+        }
+      }
+    }
+    if (!this.aimLock) return;
+    this.mouseDX = this.mouseDY = 0;
+    const t = this.lockPoint(this.aimLock, this.aimLockHead).sub(cp).normalize();
+    const k = Math.min(1, rdt * 18);
+    this.camYaw += wrapPi(Math.atan2(t.x, t.z) - Math.atan2(fwd.x, fwd.z)) * k;
+    this.camPitch = clamp(this.camPitch + (Math.asin(clamp(fwd.y, -1, 1)) - Math.asin(clamp(t.y, -1, 1))) * k, -1.3, 1.25);
+  }
   aimDir() {
     const f = new THREE.Vector3(); this.camera.getWorldDirection(f);
     const o = new THREE.Vector3(this.player.x, this.player.y + 1.45, this.player.z);
@@ -823,8 +861,12 @@ export class Game {
     // fire exactly toward the crosshair aim point from the actual muzzle
     const muzzle = new THREE.Vector3();
     if (p.human.gun) p.human.muzzleWorld(muzzle); else muzzle.copy(o);
-    const dir = this.aimPoint.clone().sub(muzzle);
-    if (dir.lengthSq() < 1) dir.copy(this.camera.getWorldDirection(new THREE.Vector3()));
+    // scoped shots leave from the eye (see fireGun), so their direction must be measured from the eye too
+    const from = this.scoped ? this.camera.position : muzzle;
+    const target = this.aimLock ? this.lockPoint(this.aimLock, this.aimLockHead) : this.aimPoint;
+    const dir = target.clone().sub(from);
+    if (this.scoped && !this.aimLock) this.camera.getWorldDirection(dir);
+    else if (dir.lengthSq() < 1) dir.copy(this.camera.getWorldDirection(new THREE.Vector3()));
     else dir.normalize();
     fireGun(this, p, o, dir, def, moving > 0 ? 1.3 : 1);
     if (def.type === "launcher") { p.reloadT = def.reload; }
@@ -1428,7 +1470,7 @@ export class Game {
       ability: this.ability, abilityActive: this.abilityActive, charId: p.charId,
       chars: this.chars.map((c) => ({ id: c.charId, name: c.name, color: CHARACTERS.find((q) => q.id === c.charId)!.color, hp: c.hp / c.maxHp })),
       weapons: WEAPONS.map((wd) => { const s = p.weapons.find((q) => q.id === wd.id); return { id: wd.id, name: wd.name, mag: s?.mag ?? 0, res: s?.res ?? 0, owned: !!s, slot: wd.slot }; }),
-      aiming: this.aiming, scope: this.scoped, hitMarker: this.hitMarker, race: m.act.raceHud(), collectibles: m.act.packagesFound, stunts: m.act.stuntsDone.size,
+      aiming: this.aiming, scope: this.scoped, aimLock: !!this.aimLock && !this.player.vehicle, hitMarker: this.hitMarker, race: m.act.raceHud(), collectibles: m.act.packagesFound, stunts: m.act.stuntsDone.size,
       fade: this.fade, focusFx: this.focusFx, rageFx: this.rageFx, damageFlash: this.damageFlash, waypoint: !!this.waypoint, hudVisible: settings.showHud, checkpointDist: 0,
     });
     this.drawMinimap();
