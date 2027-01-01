@@ -4,7 +4,7 @@ import { Human, buildVehicle, tailBright, tailDim, wreckMat, bodyMat, type Outfi
 import type { World } from "./world";
 import { clamp, damp, wrapPi, rand, TAU } from "./util";
 
-export interface Input { throttle: number; brake: number; steer: number; handbrake: boolean; up: number; yawIn: number; boost: boolean }
+export interface Input { throttle: number; brake: number; steer: number; handbrake: boolean; up: number; yawIn: number; boost: boolean; reverse?: boolean }
 let idCounter = 1;
 const res = { nx: 0, nz: 0, pen: 0 };
 
@@ -35,7 +35,7 @@ export class Vehicle {
   nodePrev: any = null; nodeNext: any = null; nodeCur: any = null;
   target: { x: number; z: number } | null = null;
   stuckT = 0; reverseT = 0; lane = 0; cruise = 14; ownerChar: string | null = null; personal = false;
-  honkT = 0; panic = 0; hpLast: number; damagedBy: Ped | null = null; despawnT = 0; plate = "";
+  honkT = 0; jamT = 0; bypassT = 0; blockerId = 0; abandoned = false; panic = 0; hpLast: number; damagedBy: Ped | null = null; despawnT = 0; plate = "";
   path: any[] = []; pathI = 0; pathT = 0; heliAlt = 40; rammed = 0; nearMissT = 0; passengerSeats: THREE.Vector3[] = [];
   taxiFare = false; tag = ""; locked = false; engineOn = true; stateT = 0;
 
@@ -91,7 +91,9 @@ export class Vehicle {
     const inWater = this.y <= WATER_Y + 0.3 && this.grounded;
     // ----- boats -----
     if (this.kind === "boat") {
-      const fwd = inp.throttle - inp.brake * 0.6;
+      const back = !!inp.reverse && !!this.driver;
+      const fwd = inp.throttle - (back ? inp.brake * 0.6 : 0);
+      if (!back && inp.brake > 0) vf *= Math.exp(-2 * inp.brake * dt);
       let a = fwd * d.accel * (1 - clamp(Math.abs(vf) / maxSpeed, 0, 1));
       a -= vf * 0.35;
       vf += a * dt;
@@ -131,10 +133,18 @@ export class Vehicle {
     let a = 0;
     const th = this.dead ? 0 : inp.throttle, br = inp.brake;
     if (th > 0) a += th * d.accel * (vf < 0 ? 2.2 : 1 - Math.pow(clamp(vf / maxSpeed, 0, 1), 1.6)) * (inp.boost && this.isPlayer ? 1.25 : 1);
-    if (br > 0) { if (vf > 0.6) a -= br * d.brake; else a -= br * d.accel * 0.8 * (1 - clamp(-vf / (maxSpeed * 0.28), 0, 1)); }
+    // brakes only stop a vehicle; rolling backwards needs a driver who has chosen reverse
+    const back = !!inp.reverse && !!this.driver;
+    if (br > 0) {
+      if (vf > 0.6) a -= br * d.brake;
+      else if (back) a -= br * d.accel * 0.8 * (1 - clamp(-vf / (maxSpeed * 0.28), 0, 1));
+      else if (vf < -0.6) a += br * d.brake;
+      else if (th === 0) vf = 0;
+    }
     if (inp.handbrake) a -= Math.sign(vf) * Math.min(Math.abs(vf) / dt, d.brake * 0.6);
     a -= vf * 0.025 + Math.sign(vf) * 0.25;
     if (inWater) a -= vf * 0.9;
+    if (br > 0 && !back && th === 0 && vf === 0) a = 0;
     const nvf = vf + a * dt;
     if (th === 0 && br === 0 && Math.sign(nvf) !== Math.sign(vf) && Math.abs(vf) < 1.2) vf = 0; else vf = nvf;
     // steering

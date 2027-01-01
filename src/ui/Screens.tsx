@@ -46,7 +46,7 @@ function Title() {
 function ControlsList() {
   const rows: [string, string][] = [
     ["W A S D", "Move / drive"], ["Mouse", "Look / aim"], ["Shift", "Sprint / vehicle boost"], ["Space", "Jump / handbrake / heli up"], ["C", "Crouch / look back (car) / heli down"], ["Z", "Dodge roll"],
-    ["LMB / RMB", "Fire / aim"], ["R", "Reload"], ["Q (hold)", "Weapon wheel (on foot)"], ["1-9 / Wheel", "Select weapon"], ["G", "Throw grenade"],
+    ["LMB / RMB", "Fire / aim"], ["R", "Reload"], ["Q (hold)", "Weapon wheel (on foot)"], ["Wheel", "Pistol / Sniper / RPG"], ["RMB + Shift", "Sniper scope, extra zoom"], ["1-9", "Select weapon"], ["G", "Throw grenade"],
     ["F", "Enter / exit vehicle (hijack)"], ["E", "Interact · start jobs · shops · vending"], ["Tab (hold)", "Character wheel"], ["X", "Special ability"],
     ["H", "Horn"], ["E / Q (in car)", "Next / previous radio station"], ["N", "Radio next"], ["V", "Camera view"], ["M", "Map (click to set waypoint)"], ["T", "Phone"], ["Esc", "Pause"],
   ];

@@ -66,27 +66,33 @@ export function fireGun(g: any, p: Ped, origin: THREE.Vector3, dir: THREE.Vector
   const muzzle = tmpV;
   if (p.human.gun) p.human.muzzleWorld(muzzle); else muzzle.copy(origin);
   if (muzzle.distanceTo(origin) > 4) muzzle.copy(origin);
+  // through the scope the shot leaves from the eye, so it lands exactly on the reticle
+  const scoped = isPlayer && g.scoped;
+  if (scoped) muzzle.copy(g.camera.position);
   const mx = muzzle.x, my = muzzle.y, mz = muzzle.z;
   if (def.type === "launcher") { launchRocket(g, p, new THREE.Vector3(mx, my, mz), dir); g.audio.play("rpg", loudness(g, p.x, p.z), g.panFor(p.x, p.z)); g.noise(p.x, p.z, 120, p); return; }
   g.audio.play(def.snd, loudness(g, p.x, p.z), g.panFor(p.x, p.z));
   g.noise(p.x, p.z, def.id === "pistol" ? 55 : 90, p);
   // muzzle flash
-  g.fx.fire.spawn(mx, my, mz, 0, 0, 0, 0.05, 0.5, 0.2, [1, 0.8, 0.4, 0.9], [1, 0.4, 0.1, 0], 0, 0);
+  if (!scoped) g.fx.fire.spawn(mx, my, mz, 0, 0, 0, 0.05, 0.5, 0.2, [1, 0.8, 0.4, 0.9], [1, 0.4, 0.1, 0], 0, 0);
   if (g.env.night > 0.2 || true) { g.flashLight(mx, my, mz, 1.0); }
   const pellets = def.pellets;
   const focus = isPlayer && g.abilityActive && g.player.charId === "mika" ? 0.2 : 1;
   const aimMul = isPlayer ? (g.aiming ? 0.6 : 1.5) * (p.crouch ? 0.8 : 1) * (g.player.speedNow > 5 ? 1.8 : 1) : 1;
   for (let k = 0; k < pellets; k++) {
-    const sp = def.spread * spreadMul * aimMul * focus;
+    const sp = scoped ? 0 : def.spread * spreadMul * aimMul * focus;
     const d = new THREE.Vector3(dir.x + rand(-sp, sp), dir.y + rand(-sp, sp), dir.z + rand(-sp, sp)).normalize();
     const h = hitscan(g, mx, my, mz, d.x, d.y, d.z, def.range, p, p.vehicle);
     const ex = mx + d.x * h.t, ey = my + d.y * h.t, ez = mz + d.z * h.t;
-    g.fx.tracers.add(mx, my, mz, ex, ey, ez);
+    if (!scoped) g.fx.tracers.add(mx, my, mz, ex, ey, ez);
     if (h.type === "ped" && h.ped) {
       const lethal = !!(h as any).lethal || !!h.head;
       let dmg = def.dmg * (lethal ? 4 : 0.4);
+      // the three playable characters take ordinary damage: no one-shot kills
+      const tough = h.ped.kind === "player" || h.ped.kind === "char";
       if (def.pellets > 1) dmg *= clamp(1 - h.t / def.range, 0.2, 1);
       if (lethal) dmg = Math.max(dmg, 180);
+      if (tough) dmg = def.dmg * (h.head ? 0.9 : lethal ? 0.6 : 0.35) * (def.pellets > 1 ? clamp(1 - h.t / def.range, 0.2, 1) : 1);
       damagePed(g, h.ped, dmg, p, !!h.head);
       spawnBlood(g, ex, ey, ez, d.x * 2, 1, d.z * 2, lethal ? 16 : 5);
       if (isPlayer) g.hitMarker = lethal ? 2 : 1;
@@ -358,7 +364,7 @@ export function explode(g: any, x: number, y: number, z: number, radius: number,
     const f = 1 - dd / radius;
     const nx = (p.x - x) / (dd || 1), nz = (p.z - z) / (dd || 1);
     p.ragVx = nx * f * 18; p.ragVz = nz * f * 18; p.ragVy = 6 + f * 8; p.stun = 2.5;
-    if (!p.dead) damagePed(g, p, dmg * f, owner);
+    if (!p.dead) damagePed(g, p, dmg * f * (p === g.player && owner === g.player ? 0.35 : 1), owner);
     else { p.ragVy = 4; }
     p.y = Math.max(p.y, g.world.groundAt(p.x, p.z, p.y + 1) + 0.05);
   }

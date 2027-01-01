@@ -94,11 +94,12 @@ export function updatePeds(g: any, dt: number) {
   for (let i = g.peds.length - 1; i >= 0; i--) {
     const p: Ped = g.peds[i];
     const dx = p.x - pl.x, dz = p.z - pl.z, d = Math.hypot(dx, dz);
+    // seated people leave only together with their vehicle
+    if (p.vehicle) { p.group.visible = d < 45 && !p.hidden; continue; }
     // despawn
     if (p !== pl && !p.mission && !p.objective && p.kind === "civ" && (d > 190 || (p.dead && p.deadT > 12))) { removePed(g, p); continue; }
     if ((p.kind === "cop" || p.kind === "swat" || p.kind === "gang") && p !== pl && !p.mission && (d > 360 || (p.dead && p.deadT > 15))) { removePed(g, p); continue; }
-    p.group.visible = !p.vehicle || (d < 40 && !p.hidden);
-    if (p.vehicle) { if (p.kind === "civ") p.group.visible = d < 45; continue; }
+    p.group.visible = true;
     if (p === pl) {
       // the player's own body: ragdoll when dead/stunned, otherwise pose + sync every frame (keeps model locked to the camera target)
       if (p.dead || p.stun > 0) deadOrStunned(g, p, dt);
@@ -112,12 +113,28 @@ export function updatePeds(g: any, dt: number) {
       animatePed(g, p, dt, d); // apply fall pose so bodies don't freeze upright
       continue;
     }
-    if (p.kind === "civ") civAI(g, p, dt);
+    if (dodgeTraffic(g, p, dt)) { /* stepping out of the way */ }
+    else if (p.kind === "civ") civAI(g, p, dt);
     else if (p.kind === "cop" || p.kind === "swat") copFootAI(g, p, dt);
     else if (p.kind === "gang" || p.kind === "target") gangAI(g, p, dt);
     if (!p.dead) pedPhysics(g, p, dt);
     animatePed(g, p, dt, d);
   }
+}
+
+/** step sideways out of the path of an approaching vehicle */
+function dodgeTraffic(g: any, p: Ped, dt: number): boolean {
+  for (const v of g.vehicles as Vehicle[]) {
+    const dx = p.x - v.x, dz = p.z - v.z;
+    if (Math.abs(dx) > 22 || Math.abs(dz) > 22 || v.kind === "heli" || Math.abs(p.y - v.y) > 2) continue;
+    const sp = v.totalSpeed; if (sp < 2.5) continue;
+    const fx = v.vx / sp, fz = v.vz / sp, along = dx * fx + dz * fz, lat = dx * fz - dz * fx;
+    if (along < 0 || along > sp * 1.4 + 3 || Math.abs(lat) > v.def.w / 2 + 0.9) continue;
+    const side = lat >= 0 ? 1 : -1;
+    pedPhysics(g, p, dt, p.x + fz * side * 3, p.z - fx * side * 3, 6);
+    return true;
+  }
+  return false;
 }
 
 function deadOrStunned(g: any, p: Ped, dt: number) {
@@ -136,6 +153,7 @@ function deadOrStunned(g: any, p: Ped, dt: number) {
 }
 
 function animatePed(g: any, p: Ped, dt: number, dist: number) {
+  dist *= g.zoomK ?? 1; // a scope brings distant people close
   if (dist > 120 && !p.dead) return;
   const sp = Math.hypot(p.vx, p.vz);
   const aimingGun = p.aiming && !!p.weapon && p.def.type !== "melee";
@@ -424,8 +442,6 @@ export function spawnTrafficCar(g: any, ring = [100, 280]): Vehicle | null {
     const opts = n.nb.filter(Boolean) as NavNode[];
     if (!opts.length) continue;
     const B = pick(opts);
-    if (B.i === 10 && B.k >= 16) continue; // rainbow bridge handled by deck surfaces; allow? skip spawning on it
-    if (n.i === 10 && n.k >= 16 && n.k <= 18) continue;
     const dir = dirOf(n, B), len = Math.hypot(B.x - n.x, B.z - n.z);
     const t = rand(R / 2 + 14, len - R / 2 - 20);
     const left = { x: dir.z, z: -dir.x };
@@ -504,11 +520,30 @@ export function updateTraffic(g: any, dt: number) {
       if (v.wreck && d > 120 && !g.inView(v.x, 1, v.z)) { v.despawnT += dt; if (v.despawnT > 12) { removeVehicle(g, v); continue; } }
       if (v.ai === "police" && g.wanted === 0 && d > 160 && !g.inView(v.x, 1, v.z)) { removeVehicle(g, v); continue; }
     }
+    // a driverless car is abandoned: it stops where it is and is cleared once nobody is looking
+    if ((v.ai === "traffic" || v.ai === "highway") && !v.driver && v !== pl.vehicle) { v.ai = "none"; v.abandoned = true; }
+    // drivers get out of a burning or badly wrecked car and run
+    if ((v.ai === "traffic" || v.ai === "highway") && v.driver && v.driver !== pl && v.kind !== "heli" && (v.dead || v.hp < v.maxHp * 0.2)) bail(g, v);
+    if (!keep) {
+      const seen = g.inView(v.x, 1, v.z);
+      if (v.abandoned && !v.driver && d > 120 && !seen) { removeVehicle(g, v); continue; }
+      if (v.ai === "traffic" && v.jamT > 0 && v.stuckT > 18 && d > 45 && !seen) { removeVehicle(g, v); continue; }
+      if (v.ai === "highway" && v.stuckT > 6 && d > 60 && !seen) { removeVehicle(g, v); continue; }
+    }
     if (v.ai === "traffic" && v.driver && !v.dead) driveTraffic(g, v, dt);
     else if (v.ai === "highway" && v.driver && !v.dead) driveHighway(g, v, dt);
     else if (v.ai === "mission" && v.driver && !v.dead) g.missions.driveVehicle(v, dt);
-    else if (v.ai !== "police" && v.ai !== "mission" && v.ai !== "racer" && !v.isPlayer && v.ai !== "swat") { v.input.throttle = 0; v.input.brake = v.ai === "parked" ? 1 : 0.5; v.input.steer = 0; if (v.dead && v.ai === "traffic") v.input.brake = 0; }
+    else if (v.ai !== "police" && v.ai !== "mission" && v.ai !== "racer" && !v.isPlayer && v.ai !== "swat") { v.input.throttle = 0; v.input.reverse = false; v.input.brake = v.ai === "parked" ? 1 : 0.5; v.input.steer = 0; if (v.dead && v.ai === "traffic") v.input.brake = 0; }
   }
+}
+
+function bail(g: any, v: Vehicle) {
+  const p = v.driver!;
+  const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+  v.driver = null; v.ai = "none"; v.abandoned = true; v.input.throttle = 0; v.input.brake = 1; v.input.reverse = false;
+  p.vehicle = null; p.x = v.x + c * (v.def.w / 2 + 0.9); p.z = v.z - s * (v.def.w / 2 + 0.9); p.y = v.y;
+  v.model.lean.remove(p.group); g.scene.add(p.group); p.group.visible = true;
+  p.state = "flee"; p.fear = 8; p.threatX = v.x; p.threatZ = v.z;
 }
 
 function spawnHighwayCar(g: any) {
@@ -541,7 +576,8 @@ function driveHighway(g: any, v: Vehicle, dt: number) {
   }
   const pl = g.player.vehicle;
   if (pl && pl.onHighway) { const dx = (pl.x - v.x) * dirSign; if (dx > 0 && dx < 28 && Math.abs(pl.z - v.z) < 2.4) target = Math.min(target, Math.max(0, pl.speed * 0.8 - (28 - dx) * 0.5)); }
-  if (v.panic > 0) { v.panic -= dt; target = v.cruise * 1.3; }
+  if (v.panic > 0) { v.panic -= dt; target = Math.min(target * 1.3, v.cruise * 1.3); }
+  v.stuckT = v.speed < 0.5 ? v.stuckT + dt : 0;
   const sp = v.speed;
   v.input.throttle = sp < target ? clamp((target - sp) * 0.5, 0, 1) : 0; v.input.brake = sp > target + 1 ? clamp((sp - target) * 0.3, 0, 1) : 0;
   void lookX;
@@ -561,13 +597,14 @@ function driveTraffic(g: any, v: Vehicle, dt: number) {
   v.input.steer = clamp(ang * 2.0, -1, 1);
   let target = v.cruise * (1 - 0.55 * Math.min(1, Math.abs(ang) * 1.3));
   // lights
-  let lightNode: any = null, lAxis = 0;
+  let lightNode: any = null, lAxis = 0, redWait = false;
   for (const w of v.wps as any[]) { if (w.kind === "E") { lightNode = w.node; lAxis = w.axis; break; } }
   if (lightNode && lightNode.signal) {
     const along = (lightNode.x - v.x) * s + (lightNode.z - v.z) * c;
     const dStop = along - STOP_D;
     const st = g.world.signal(lightNode, lAxis, g.time);
     if (st !== 0 && dStop > -3 && dStop < 70) {
+      redWait = true;
       const vmax = Math.sqrt(2 * 7 * Math.max(0, dStop));
       if (st === 2 || (st === 1 && v.speed * v.speed > 2 * 7 * Math.max(0, dStop) * 0.7)) {
         target = Math.min(target, dStop < 1.2 ? 0 : vmax * 0.8);
@@ -576,13 +613,28 @@ function driveTraffic(g: any, v: Vehicle, dt: number) {
     }
   }
   // obstacles ahead - widened safety gap to prevent multi-car pileups
-  let nearest = 99;
+  let nearest = 99, blocker: Vehicle | null = null, giveWay = 99;
+  if (v.bypassT > 0) v.bypassT -= dt;
   for (const o of g.vehicles as Vehicle[]) {
-    if (o === v) continue;
+    if (o === v || (v.bypassT > 0 && o.id === v.blockerId)) continue;
     const ox = o.x - v.x, oz = o.z - v.z;
     if (Math.abs(ox) > 35 || Math.abs(oz) > 35) continue;  // Widened from 28 to 35
     const fwd = ox * s + oz * c, lat = ox * c - oz * s;
-    if (fwd > 0 && fwd < 30 && Math.abs(lat) < (v.def.w + o.def.w) / 2 + 1.2 + Math.abs(ang) * 2.0) nearest = Math.min(nearest, fwd - (v.def.l + o.def.l) / 2 - 2);  // Extra 2m buffer
+    if (fwd > 0 && fwd < 30 && Math.abs(lat) < (v.def.w + o.def.w) / 2 + 0.5 + Math.abs(ang) * 2.0) {
+      const gap = fwd - (v.def.l + o.def.l) / 2 - 2;
+      if (gap < nearest) { nearest = gap; blocker = o; }
+    }
+    // crossing paths (junctions): look 1.6 s ahead and let the other car through
+    if (fwd > 0 && fwd < 24 && o.totalSpeed > 1.5) {
+      const mine = Math.max(v.speed, 3), minD = (v.def.w + o.def.w) / 2 + 0.9;
+      for (let t = 0.4; t <= 1.6; t += 0.4) {
+        if (Math.hypot(ox + (o.vx - s * mine) * t, oz + (o.vz - c * mine) * t) < minD) {
+          const theySeeMe = -(ox * Math.sin(o.yaw) + oz * Math.cos(o.yaw)) > 0;
+          if (!theySeeMe || v.id > o.id) giveWay = Math.min(giveWay, fwd);
+          break;
+        }
+      }
+    }
   }
   for (const p of g.peds as Ped[]) {
     if (p.vehicle || p.dead && p.fallen < 0.5) continue;
@@ -600,10 +652,28 @@ function driveTraffic(g: any, v: Vehicle, dt: number) {
     else target = Math.min(target, Math.max(0, (nearest - safe) * 1.4));
     if (nearest < 8 && v.speed < 2) { v.honkT += dt; if (v.honkT > 3 && Math.random() < dt * 0.5) { g.honk(v); } }
   } else v.honkT = 0;
-  if (v.panic > 0) { v.panic -= dt; target = v.cruise * 1.5; }
-  // stuck detection
-  if (v.speed < 0.25 && target > 4) { v.stuckT += dt; if (v.stuckT > 10) { v.reverseT = 0.35; v.stuckT = 0; } } else v.stuckT = Math.max(0, v.stuckT - dt * 3);
-  if (v.reverseT > 0) { v.reverseT -= dt; v.input.throttle = 0; v.input.brake = 1; v.input.steer *= -1; return; }
+  if (v.panic > 0) { v.panic -= dt; if (nearest > 12) target = Math.min(target * 1.4, v.cruise * 1.4); }
+  if (giveWay < 99) target = Math.min(target, giveWay > 9 ? 2 : 0);
+  // getting out of a jam: after waiting behind something that is not moving, steer round it
+  const stopped = Math.abs(v.speed) < 0.6;
+  if (stopped && !redWait) { v.jamT += dt; v.stuckT += dt; } else { v.jamT = Math.max(0, v.jamT - dt * 2); if (!stopped) v.stuckT = 0; }
+  const dead = !!blocker && (!blocker.driver || blocker.wreck || blocker.dead);
+  if (v.bypassT <= 0 && v.jamT > (dead ? 2.5 : 8)) {
+    v.jamT = 0.01; v.bypassT = 5; v.blockerId = blocker ? blocker.id : 0;
+    // too close to swing out: back up a little first, only if nothing is behind
+    const clear = !(g.vehicles as Vehicle[]).some((o) => { if (o === v) return false; const ox = o.x - v.x, oz = o.z - v.z; const back = -(ox * s + oz * c); return back > 0 && back < v.def.l + 4 && Math.abs(ox * c - oz * s) < 2.5; });
+    if (blocker && nearest < 2 && clear) v.reverseT = 0.9;
+  }
+  if (v.bypassT > 0) {
+    const l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l, off = v.def.w + 1.8;
+    // traffic keeps left, so overtake on the right (-fz, fx)
+    const ax = fx * 8 - fz * off, az = fz * 8 + fx * off;
+    v.input.steer = clamp(Math.atan2(ax * c - az * s, ax * s + az * c) * 2, -1, 1);
+    const inWay = nearest < 2;
+    target = redWait && target < 1 ? 0 : inWay ? 0 : Math.max(Math.min(target, 5), 3.5);
+  }
+  if (v.reverseT > 0) { v.reverseT -= dt; v.input.throttle = 0; v.input.brake = 1; v.input.reverse = true; v.input.steer *= -1; return; }
+  v.input.reverse = false;
   const sp = v.speed;
   if (sp < target) { v.input.throttle = clamp((target - sp) * 0.6, 0, 1); v.input.brake = 0; }
   else { v.input.throttle = 0; v.input.brake = clamp((sp - target) * 0.5, 0, 1); }
@@ -622,7 +692,10 @@ export function updatePolice(g: any, dt: number) {
   g.policeSpawnT -= dt;
   if (lvl > 0 && g.policeSpawnT <= 0) {
     g.policeSpawnT = 0.8;
+    // officers already on foot count too, otherwise every emptied car is replaced and the crowd never stops growing
+    const onFoot = g.peds.filter((p: Ped) => (p.kind === "cop" || p.kind === "swat") && !p.vehicle && !p.dead && Math.hypot(p.x - pl.x, p.z - pl.z) < 120).length;
     if (helis.length < wantHeli) spawnPoliceHeli(g);
+    else if (onFoot >= wantFoot + 2) { /* enough officers on scene */ }
     else if (cars.length < wantCars) spawnPoliceCar(g, "police");
     else if (swats.length < wantSwat) spawnPoliceCar(g, "swat");
     const footCops = g.peds.filter((p: Ped) => (p.kind === "cop" || p.kind === "swat") && !p.vehicle && !p.dead);
@@ -670,9 +743,11 @@ export function updatePolice(g: any, dt: number) {
   // busted check
   if (g.bustT > 2.2 && !pl.dead && !pl.vehicle) g.onBusted();
   // cops in cars that are stuck near player get out
+  let onScene = g.peds.filter((p: Ped) => (p.kind === "cop" || p.kind === "swat") && !p.vehicle && !p.dead && Math.hypot(p.x - pl.x, p.z - pl.z) < 120).length;
   for (const v of cars.concat(swats)) {
+    if (onScene >= wantFoot + 2) break;
     const d = Math.hypot(v.x - pl.x, v.z - pl.z);
-    if (v.driver && d < 28 && !pl.vehicle && v.totalSpeed < 5 && lvl > 0) copExit(g, v);
+    if (v.driver && d < 28 && !pl.vehicle && v.totalSpeed < 5 && lvl > 0) { onScene += 1 + v.passengers.length; copExit(g, v); }
   }
 }
 
@@ -724,7 +799,7 @@ function copExit(g: any, v: Vehicle) {
     v.model.lean.remove(p.group); g.scene.add(p.group); p.group.visible = true; p.state = "chase"; p.hostile = true;
     p.curNode = -1; p.path = []; p.accuracy = 0.35 + g.wanted * 0.07;
   });
-  v.driver = null; v.passengers = [];
+  v.driver = null; v.passengers = []; v.abandoned = true;
   v.input.throttle = 0; v.input.brake = 1; v.sirenOn = g.wanted > 0;
   v.ai = "none";
   if (Math.random() < 0.0) v.ai = "police";
@@ -762,7 +837,8 @@ export function chaseDrive(g: any, v: Vehicle, dt: number) {
   const ang = Math.atan2(lx, lz);
   v.input.steer = clamp(ang * 2.4, -1, 1);
   let target = v.def.maxSpeed * (v.ai === "swat" ? 0.62 : 0.78) * (1 - 0.6 * Math.min(1, Math.abs(ang)));
-  if (los && d < 14) target = Math.max(target, 18);
+  if (los && d < 14 && pl.vehicle) target = Math.max(target, 18);
+  if (!pl.vehicle && d < 30) target = Math.min(target, Math.max(0, (d - 10) * 0.8)); // pull up short of a suspect on foot instead of ramming them
   if (d < 12 && !pl.vehicle) target = 3;
   if (d < 6 && pl.vehicle && pl.vehicle.speed < 3) target = 0;
   // avoid other vehicles slightly
@@ -773,7 +849,8 @@ export function chaseDrive(g: any, v: Vehicle, dt: number) {
     if (fwd > 0 && fwd < 10 && Math.abs(lat) < 2.4 && o !== pl.vehicle) { target = Math.min(target, Math.max(4, (fwd - 4) * 1.5)); v.input.steer = clamp(v.input.steer - Math.sign(lat || 1) * 0.5, -1, 1); }
   }
   const sp = v.speed;
-  if (v.reverseT > 0) { v.reverseT -= dt; v.input.throttle = 0; v.input.brake = 1; v.input.steer *= -1; return; }
+  if (v.reverseT > 0) { v.reverseT -= dt; v.input.throttle = 0; v.input.brake = 1; v.input.reverse = true; v.input.steer *= -1; return; }
+  v.input.reverse = false;
   if (Math.abs(sp) < 1 && target > 3) { v.stuckT += dt; if (v.stuckT > 2.2) { v.reverseT = 1.4; v.stuckT = 0; } } else v.stuckT = 0;
   if (sp < target) { v.input.throttle = clamp((target - sp) * 0.5, 0, 1); v.input.brake = 0; } else { v.input.throttle = 0; v.input.brake = clamp((sp - target) * 0.35, 0, 1); }
   v.sirenOn = true;

@@ -447,7 +447,6 @@ export class World {
     const asph: RGB = [1, 1, 1], white: RGB = [1, 1, 1];
     const sideC: RGB = [0.5, 0.5, 0.5];
     for (const n of this.nodeList) {
-      if (n.i === 10 && n.k === 17) continue;
       road.box(n.x - R / 2, n.x + R / 2, -4, 0, n.z - R / 2, n.z + R / 2, asph, { scale: 10, sideColor: sideC });
     }
     const crosswalk = (n: NavNode, dir: number) => {
@@ -493,7 +492,8 @@ export class World {
       }
       const s = n.nb[2];
       if (s) {
-        if (!(n.i === 10 && n.k >= 16 && n.k <= 17)) {
+        if (n.i === 10 && n.k >= 16 && n.k <= 17) this.bridgeDeck(n.k === 16 ? n.z + R / 2 : n.z, n.k === 16 ? s.z : s.z - R / 2, n.x, true); // two spans, no gap at the middle
+        {
           road.box(n.x - R / 2, n.x + R / 2, -4, 0, n.z + R / 2, s.z - R / 2, asph, { scale: 10, sideColor: sideC });
           for (let z = n.z + R / 2 + 8; z < s.z - R / 2 - 8; z += 8) mark.box(n.x - 0.15, n.x + 0.15, 0, 0.03, z, z + 3.5, [1, 0.85, 0.2], { scale: 100, sides: false });
         }
@@ -522,18 +522,22 @@ export class World {
     }
   }
 
-  bridgeDeck(x0: number, x1: number, z: number) {
-    this.surfaces.push({ x0, x1, z0: z - R / 2, z1: z + R / 2, axis: "none", h0: 0, h1: 0, hw: false });
+  bridgeDeck(x0: number, x1: number, z: number, northSouth = false) {
+    // (x0..x1) is the run along the bridge and z its centre line; northSouth swaps the two axes
+    const at = (a: number, y: number, c: number): [number, number, number] => (northSouth ? [c, y, a] : [a, y, c]);
+    const box = (m: any, a0: number, a1: number, y0: number, y1: number, c0: number, c1: number, col: any) => (northSouth ? m.box(c0, c1, y0, y1, a0, a1, col) : m.box(a0, a1, y0, y1, c0, c1, col));
+    this.surfaces.push(northSouth ? { x0: z - R / 2, x1: z + R / 2, z0: x0, z1: x1, axis: "none", h0: 0, h1: 0, hw: false } : { x0, x1, z0: z - R / 2, z1: z + R / 2, axis: "none", h0: 0, h1: 0, hw: false });
     const m = this.M("metal");
     const dark = hexRGB("#4a5560");
     for (const sgn of [-1, 1]) {
       const zc = z + sgn * (R / 2 - 0.3);
-      m.box(x0, x1, 0, 1.15, zc - 0.25, zc + 0.25, dark);
-      this.addCollider(x0, x1, zc - 0.3, zc + 0.3, 0, 1.2, false, "rail");
-      for (let x = x0 + 6; x < x1; x += 12) m.box(x - 0.2, x + 0.2, 1.15, 2.6, zc - 0.15, zc + 0.15, dark);
-      m.box(x0, x1, 2.5, 2.7, zc - 0.1, zc + 0.1, hexRGB("#c0392b"));
+      box(m, x0, x1, 0, 1.15, zc - 0.25, zc + 0.25, dark);
+      if (northSouth) this.addCollider(zc - 0.3, zc + 0.3, x0, x1, 0, 1.2, false, "rail");
+      else this.addCollider(x0, x1, zc - 0.3, zc + 0.3, 0, 1.2, false, "rail");
+      for (let x = x0 + 6; x < x1; x += 12) box(m, x - 0.2, x + 0.2, 1.15, 2.6, zc - 0.15, zc + 0.15, dark);
+      box(m, x0, x1, 2.5, 2.7, zc - 0.1, zc + 0.1, hexRGB("#c0392b"));
     }
-    for (let x = x0 + 12; x < x1 - 6; x += 24) m.box(x - 1.5, x + 1.5, -4, -1.2, z - 5, z + 5, hexRGB("#6a727a"));
+    for (let x = x0 + 12; x < x1 - 6; x += 24) box(m, x - 1.5, x + 1.5, -4, -1.2, z - 5, z + 5, hexRGB("#6a727a"));
     // steel arch trusses along the span
     const mid = (x0 + x1) / 2, span = x1 - x0;
     for (const sgn of [-1, 1]) {
@@ -541,9 +545,9 @@ export class World {
       let prev: [number, number, number] | null = null;
       for (let s = 0; s <= 10; s++) {
         const t = s / 10, x = x0 + span * t, y = 1.2 + Math.sin(t * Math.PI) * 7;
-        const p: [number, number, number] = [x, y, zc];
+        const p = at(x, y, zc);
         if (prev) m.beam(prev, p, 0.35, hexRGB("#cfd5da"));
-        if (s > 0 && s < 10) m.beam([x, 1.2, zc], p, 0.14, hexRGB("#cfd5da"));
+        if (s > 0 && s < 10) m.beam(at(x, 1.2, zc), p, 0.14, hexRGB("#cfd5da"));
         prev = p;
       }
     }

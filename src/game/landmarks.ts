@@ -423,7 +423,6 @@ export class Trains {
 
 export function buildGlobalLandmarks(w: World) {
   buildHighway(w);
-  buildRainbowBridge(w);
   buildRail(w);
   buildStuntRamps(w);
   buildNeonGates(w);
@@ -473,55 +472,6 @@ function buildHighway(w: World) {
     }
   }
   w.highway = { z: 0, x0: -1060, x1: 1060, h: H };
-}
-
-function buildRainbowBridge(w: World) {
-  const road = w.M("road"), pm = w.M("props"), mt = w.M("metal");
-  const hw = R / 2, concrete = C("#8e9298");
-  // deck segments that properly follow the height curve
-  const segs: [number, number, number, number][] = [[650, 720, 0, 6], [720, 760, 6, 13], [760, 780, 13, 13], [780, 820, 13, 6], [820, 890, 6, 0]];
-  for (const [za, zb, ha, hb] of segs) {
-    const steps = Math.max(2, Math.ceil((zb - za) / 15));
-    for (let i = 0; i < steps; i++) {
-      const z0 = za + (zb - za) * (i / steps);
-      const z1 = za + (zb - za) * ((i + 1) / steps);
-      const h0 = lerp(ha, hb, i / steps);
-      const h1 = lerp(ha, hb, (i + 1) / steps);
-      const h = Math.min(h0, h1);
-      const ht = Math.max(h0, h1) - h + 0.25;
-      road.box(-hw, hw, h, h + ht, z0, z1, [0.32, 0.33, 0.35], { scale: 4 });
-      pm.box(-hw, hw, h - 1.2, h, z0, z1, mul(concrete, 0.65), { scale: 3 });
-      w.surfaces.push({ x0: -hw, x1: hw, z0, z1, axis: "z", h0, h1, hw: false });
-    }
-    // low continuous railings only
-    for (const xc of [-hw + 0.2, hw - 0.2]) {
-      pm.box(xc - 0.12, xc + 0.12, Math.min(ha, hb), Math.max(ha, hb) + 0.9, za, zb, concrete, { scale: 2 });
-    }
-  }
-  // towers only (no large blocking piers)
-  const tz = 770, steel = C("#e8ecf0");
-  for (const tx of [-hw - 2.5, hw + 2.5]) {
-    mt.box(tx - 1.1, tx + 1.1, -2, 78, tz - 1.4, tz + 1.4, steel);
-    w.addCollider(tx - 1.2, tx + 1.2, tz - 1.5, tz + 1.5, -2, 78, false, "tower");
-  }
-  mt.box(-hw - 3.5, hw + 3.5, 58, 61, tz - 1, tz + 1, steel);
-  mt.box(-hw - 3.5, hw + 3.5, 74, 77, tz - 1, tz + 1, steel);
-  // simple cables
-  const peak = 76;
-  for (const cxp of [-hw - 2.5, hw + 2.5]) {
-    for (const [zs, ze] of [[650, tz], [tz, 890]] as [number, number][]) {
-      let prev: [number, number, number] | null = null;
-      for (let s = 0; s <= 12; s++) {
-        const t = s / 12, zz = lerp(zs, ze, t);
-        const dist = Math.abs(zz - tz) / 120;
-        const yy = 13 + (peak - 13) * Math.max(0, 1 - dist * 1.1);
-        const p: [number, number, number] = [cxp, yy, zz];
-        if (prev) mt.beam(prev, p, 0.45, steel);
-        prev = p;
-      }
-    }
-  }
-  w.beacons.push([-hw - 2.5, 79, tz], [hw + 2.5, 79, tz]);
 }
 
 function buildRail(w: World) {

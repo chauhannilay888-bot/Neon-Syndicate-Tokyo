@@ -77,9 +77,16 @@ export function Hud() {
       {dmg && <div className="absolute inset-0" style={dmg} />}
       {lowHp && <div className="absolute inset-0 pulse" style={{ background: "radial-gradient(ellipse at center, rgba(255,0,0,0) 55%, rgba(200,0,0,.35) 100%)" }} />}
       {h.scope && (
-        <div className="absolute inset-0" style={{ background: "radial-gradient(circle at center, transparent 0, transparent 22vmin, #000 22.4vmin)" }}>
-          <div className="absolute left-0 right-0 top-1/2 h-px bg-black" /><div className="absolute top-0 bottom-0 left-1/2 w-px bg-black" />
-          <div className="absolute left-1/2 top-1/2 w-2 h-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-500" />
+        <div className="absolute inset-0" style={{ background: "radial-gradient(circle at center, transparent 0, transparent 47vmin, #000 47.6vmin)" }}>
+          <svg className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" style={{ width: "94vmin", height: "94vmin" }} viewBox="-100 -100 200 200" fill="none" stroke="#000">
+            <circle r="99" strokeWidth="1.5" />
+            <path d="M-99 0H-30M30 0H99M0 30V99" strokeWidth="1.2" />
+            <path d="M-30 0H-2.5M2.5 0H30M0 -30V-2.5M0 2.5V30" strokeWidth="0.35" />
+            <path d="M-24 -1.5v3M-16 -1.5v3M-8 -1.5v3M8 -1.5v3M16 -1.5v3M24 -1.5v3M-1.5 8h3M-1.5 16h3M-1.5 24h3" strokeWidth="0.35" />
+            <circle r="0.6" fill="#ff2222" stroke="none" />
+          </svg>
+          <div className="absolute left-1/2 -translate-x-1/2 text-white text-sm hud-shadow" style={{ bottom: "6vmin" }}>Hold SHIFT for extra zoom</div>
+          {h.hitMarker > 0 && <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-red-500 text-2xl font-bold">✕</div>}
         </div>
       )}
       {/* crosshair / aim dot — always visible when holding a gun */}

@@ -23,7 +23,10 @@ import { PlanarReflections } from "./reflect";
 const ZERO = new THREE.Vector3();
 const CHEATS: Record<string, string> = { armory: "armory", lawyer: "lawyer", wanted: "wanted", heli: "heli", fastcar: "fastcar", money: "money", night: "night", sunny: "sunny", rain: "rain", bike: "bike", boat: "boat", tank: "tank", health: "health", super: "super" };
 
+const HERO_HP = 600;
+const LOADOUT = ["pistol", "sniper", "rpg"];
 export class Game {
+  zoomK = 1;
   canvas!: HTMLCanvasElement;
   renderer!: THREE.WebGLRenderer;
   scene = new THREE.Scene();
@@ -220,19 +223,36 @@ export class Game {
   spawnCharacters() {
     this.chars = CHARACTERS.map((c, i) => {
       const p = new Ped({ style: "hero", skin: c.skin, hair: c.hair, top: c.top, bottom: c.bottom, jacket: c.jacket, female: c.female, build: c.build, hairStyle: i === 2 ? 1 : i === 1 ? 3 : 0, model: heroModel(i) }, "char");
-      p.charId = c.id; p.maxHp = 200; p.hp = 200; p.name = c.short; p.walkSpeed = 1.4;
+      p.charId = c.id; p.maxHp = HERO_HP; p.hp = HERO_HP; p.name = c.short; p.walkSpeed = 1.4;
       p.giveWeapon("fist");
-      p.giveWeapon("pistol", 150);
+      this.ensureLoadout(p);
       this.scene.add(p.group); this.peds.push(p);
       const home = this.world.places.find((pl) => pl.id === "safe_" + c.id)!;
       p.x = home.x; p.z = home.z; p.y = this.world.groundAt(home.x, home.z, 3);
-      p.cur = 1; p.syncGun();
+      p.selectWeapon("pistol"); p.syncGun();
       const nn = this.world.nearestNode(p.x, p.z); const rx = nn.x - p.x, rz = nn.z - p.z;
       p.yaw = Math.atan2(rz, -rx) + (i === 1 ? Math.PI : 0); p.syncTransform();
       return p;
     });
     this.player = this.chars[0];
     this.player.kind = "player";
+  }
+
+  /** pistol, sniper and RPG are always carried, with ammo topped up */
+  ensureLoadout(p: Ped) {
+    for (const id of LOADOUT) {
+      const def = WEAPON_BY_ID[id];
+      let s = p.weapons.find((w) => w.id === id);
+      if (!s) { const held = p.weapon; s = p.giveWeapon(id, def.mag + def.reserve); if (held) p.cur = p.weapons.indexOf(held); }
+      if (s.res < def.reserve) s.res = def.reserve;
+    }
+  }
+  /** mouse wheel: step through the three carried weapons */
+  cycleLoadout(dir: number) {
+    const p = this.player;
+    const i = LOADOUT.indexOf(p.weapon?.id ?? "");
+    p.selectWeapon(LOADOUT[i < 0 ? 0 : (i + (dir > 0 ? 1 : LOADOUT.length - 1)) % LOADOUT.length]);
+    this.audio.play("ui");
   }
 
   setupTitleCamera() {
@@ -247,9 +267,9 @@ export class Game {
     if (cont && this.loadSave()) { /* loaded */ }
     else {
       this.cash = 3200; this.stats = { ...this.stats, kills: 0 };
-      this.chars.forEach((c, i) => { const home = this.world.places.find((pl) => pl.id === "safe_" + CHARACTERS[i].id)!; c.x = home.x + 1.5; c.z = home.z + 1.5; c.hp = 200; c.armor = 0; c.dead = false; c.vehicle = null; c.y = this.world.groundAt(c.x, c.z, 3); });
+      this.chars.forEach((c, i) => { const home = this.world.places.find((pl) => pl.id === "safe_" + CHARACTERS[i].id)!; c.x = home.x + 1.5; c.z = home.z + 1.5; c.hp = c.maxHp; c.armor = 0; c.dead = false; c.vehicle = null; c.y = this.world.groundAt(c.x, c.z, 3); });
       this.switchChar("ren", true);
-      const p = this.player; p.hp = 200; p.armor = 0;
+      const p = this.player; p.hp = p.maxHp; p.armor = 0;
       this.env.setHour(19.5); this.env.weather = "clear"; this.env.weatherTarget = "clear"; this.env.rainAmt = 0; this.env.cover = 0.1;
       this.missions.reset();
       // starter ride parked nearby
@@ -543,7 +563,7 @@ export class Game {
       u.sunColor.value.copy(env.sun.color).multiplyScalar(env.sunVis > 0.25 ? 1.7 : 0.9);
       u.sunVis.value = env.sunVis;
       u.fogColor.value.copy(env.fog.color);
-      u.fogDensity.value = env.volDensity; u.fogHeight.value = 0.026 + env.fogExtra * 3;
+      u.fogDensity.value = env.volDensity * (this.scoped ? 0.25 : 1); // haze thinned through the scope u.fogHeight.value = 0.026 + env.fogExtra * 3;
       u.night.value = env.night; u.rain.value = env.rainAmt;
       cam.getWorldDirection(this._f);
       const fwd = this._f.dot(env.lightDir);
@@ -676,7 +696,7 @@ export class Game {
 
   checkRegen(dt: number) {
     const p = this.player;
-    if (!p.dead && p.hp < p.maxHp * 0.5 && !this.abilityActive) p.hp = Math.min(p.maxHp * 0.5, p.hp + dt * 1.2);
+    if (!p.dead && p.hp < p.maxHp * 0.5 && !this.abilityActive) p.hp = Math.min(p.maxHp * 0.5, p.hp + dt * 4);
     if (this.abilityActive && p.charId === "goro") p.hp = Math.min(p.maxHp, p.hp + dt * 3);
     // distance stat
     this.stats.distance += (p.vehicle ? p.vehicle.totalSpeed : p.speedNow) * dt;
@@ -721,7 +741,7 @@ export class Game {
   // ------------------------------------------------------------ PLAYER: FOOT
   updatePlayerFoot(dt: number, rdt: number) {
     const p = this.player;
-    const sens = 0.0022 * settings.sens * (this.aiming ? 0.55 : 1);
+    const sens = 0.0022 * settings.sens * (this.scoped ? this.fovCur / settings.fov : this.aiming ? 0.55 : 1);
     this.camYaw -= this.mouseDX * sens;
     this.camPitch = clamp(this.camPitch + this.mouseDY * sens * (settings.invertY ? -1 : 1), -1.3, 1.25);
     const fw = (this.down("KeyW") ? 1 : 0) - (this.down("KeyS") ? 1 : 0), rt = (this.down("KeyD") ? 1 : 0) - (this.down("KeyA") ? 1 : 0);
@@ -752,7 +772,8 @@ export class Game {
     if (p.swim) { const fx = p.x + Math.sin(p.yaw) * 1.4, fz = p.z + Math.cos(p.yaw) * 1.4; if (this.world.isSolid(fx, fz) && this.world.groundAt(fx, fz, 1) > -1) { if (this.hit("Space") || ml > 0) { p.x = fx; p.z = fz; p.y = this.world.groundAt(fx, fz, 2); p.swim = false; } } }
     // weapon switching
     for (let i = 1; i <= 9; i++) if (this.hit("Digit" + i)) { const w = WEAPONS.find((q) => q.slot === i - 1 + 0); const wp = WEAPONS[i - 1]; void w; if (wp && p.weapons.some((s) => s.id === wp.id)) { p.selectWeapon(wp.id); this.audio.play("ui"); } }
-    if (this.wheel !== 0) { const n = p.weapons.length; p.cur = (p.cur + (this.wheel > 0 ? 1 : n - 1)) % n; p.syncGun(); p.reloadT = 0; this.audio.play("ui"); }
+    this.ensureLoadout(p);
+    if (this.wheel !== 0) this.cycleLoadout(this.wheel);
     if (this.hit("KeyR")) this.reload();
     this.updateWeaponFire(dt, rdt, ml);
     // interact / vehicles
@@ -784,8 +805,8 @@ export class Game {
     // aim point
     const f = new THREE.Vector3(); this.camera.getWorldDirection(f);
     const cp = this.camera.position;
-    const h = hitscan(this, cp.x, cp.y, cp.z, f.x, f.y, f.z, 320, p, p.vehicle);
-    const t = Math.min(h.t, 320);
+    const h = hitscan(this, cp.x, cp.y, cp.z, f.x, f.y, f.z, Math.max(320, def.range), p, p.vehicle);
+    const t = Math.min(h.t, Math.max(320, def.range));
     this.aimPoint.set(cp.x + f.x * t, cp.y + f.y * t, cp.z + f.z * t);
     // ensure aim point isn't behind the player (camera is behind): project in front
     if ((this.aimPoint.x - p.x) * f.x + (this.aimPoint.z - p.z) * f.z < 1.5) this.aimPoint.set(p.x + f.x * 30, cp.y + f.y * 30, p.z + f.z * 30);
@@ -826,7 +847,7 @@ export class Game {
       inp.throttle = w ? 1 : 0; inp.brake = s ? 1 : 0; inp.steer = (a ? 1 : 0) - (d ? 1 : 0); inp.up = (this.down("Space") ? 1 : 0) - (this.down("KeyC") ? 1 : 0) - 0;
       inp.yawIn = -this.mouseDX * sens * 0.5 * 0; v.engineOn = true;
     } else {
-      inp.throttle = w ? 1 : 0; inp.brake = s ? 1 : 0;
+      inp.throttle = w ? 1 : 0; inp.brake = s ? 1 : 0; inp.reverse = s;
       const steerT = (a ? 1 : 0) - (d ? 1 : 0);
       inp.steer = damp(inp.steer, steerT, steerT === 0 ? 10 : 6, rdt);
       inp.handbrake = this.down("Space"); inp.boost = this.down("ShiftLeft");
@@ -860,7 +881,8 @@ export class Game {
     // damage -> health of driver when vehicle burning
     if (v.dead && !v.wreck && v.burnT > 3.5 && !p.dead) { /* explosion handles */ }
     for (let i = 1; i <= 9; i++) if (this.hit("Digit" + i)) { const wp = WEAPONS[i - 1]; if (wp && p.weapons.some((s) => s.id === wp.id)) { p.selectWeapon(wp.id); this.audio.play("ui"); } }
-    if (this.wheel !== 0) { const n = p.weapons.length; p.cur = (p.cur + (this.wheel > 0 ? 1 : n - 1)) % n; p.syncGun(); }
+    this.ensureLoadout(p);
+    if (this.wheel !== 0) this.cycleLoadout(this.wheel);
   }
 
   tryEnterVehicle() {
@@ -916,7 +938,7 @@ export class Game {
     }
     if (!placed) { p.x = v.x + c * (v.def.w / 2 + 1.2); p.z = v.z - s * (v.def.w / 2 + 1.2); }
     p.y = Math.max(this.world.groundAt(p.x, p.z, v.y + 1), v.kind === "heli" ? v.y : -9);
-    p.vehicle = null; v.driver = null; v.isPlayer = false; v.input.throttle = 0; v.input.brake = 0.6; v.input.handbrake = true;
+    p.vehicle = null; v.driver = null; v.isPlayer = false; v.input.throttle = 0; v.input.brake = 0.6; v.input.reverse = false; v.input.handbrake = true;
     if (v.personal || v.ownerChar) v.ai = "none";
     v.model.lean.remove(p.group); this.scene.add(p.group); p.group.rotation.set(0, 0, 0);
     p.yaw = v.yaw; p.vx = v.vx * 0.3; p.vz = v.vz * 0.3; p.vy = 0;
@@ -1060,9 +1082,10 @@ export class Game {
       const la = bnx * ca - bnz * sa, lb = bnx * cb - bnz * sb;
       a.spin += bpa * la * imp * 0.05 * (mb / tot) * 2;
       b.spin -= bpb * lb * imp * 0.05 * (ma / tot) * 2;
-      if (imp > 2.2) {
-        a.damage((imp - 2) * 18 * (mb / tot) * 2, b.driver);
-        b.damage((imp - 2) * 18 * (ma / tot) * 2, a.driver);
+      const soft = !a.isPlayer && !b.isPlayer && a.ai !== "mission" && b.ai !== "mission" ? 0.15 : 1;
+        if (imp > 2.2) {
+        a.damage(soft * (imp - 2) * 18 * (mb / tot) * 2, b.driver);
+        b.damage(soft * (imp - 2) * 18 * (ma / tot) * 2, a.driver);
         this.onVehicleCrash(a.isPlayer ? a : b, imp, (a.x + b.x) / 2, a.y + 0.8, (a.z + b.z) / 2);
         for (const v of [a, b]) { if (v.ai === "traffic") v.panic = 3; if (v.ai === "parked") { v.ai = "traffic"; v.panic = 3; } }
         if ((a.isPlayer && b.ai === "police") || (b.isPlayer && a.ai === "police")) this.reportCrime(2, "hit police", null, true);
@@ -1222,7 +1245,7 @@ export class Game {
     p.dead = false; p.hp = p.maxHp; p.armor = 0; p.state = "player"; p.fallen = 0; p.stun = 0; p.reloadT = 0; p.swim = false; p.group.visible = true;
     p.x = best.x + 1.5; p.z = best.z + 1.5; p.y = this.world.groundAt(p.x, p.z, 5); p.vy = 0; p.vx = 0; p.vz = 0;
     p.human.tilt.rotation.x = 0; p.human.lieSmooth = 0;
-    if (busted) { p.weapons = p.weapons.filter((w) => w.id === "fist"); p.cur = 0; p.syncGun(); }
+    if (busted) { p.weapons = p.weapons.filter((w) => w.id === "fist"); p.cur = 0; this.ensureLoadout(p); p.selectWeapon("pistol"); }
     this.setWanted(0);
     for (const q of this.peds) if (q.kind === "cop" || q.kind === "swat") { q.hostile = false; }
     store.set({ wasted: "none" });
@@ -1277,7 +1300,7 @@ export class Game {
     }
     this.ambientFx(dt);
     // distant vehicles switch to lighter geometry
-    for (const v of this.vehicles) v.model.setFar(v !== this.player?.vehicle && Math.hypot(v.x - this.camera.position.x, v.z - this.camera.position.z) > 55);
+    for (const v of this.vehicles) v.model.setFar(v !== this.player?.vehicle && Math.hypot(v.x - this.camera.position.x, v.z - this.camera.position.z) * this.zoomK > 55);
     // police light flashes
     let k = 0;
     for (const v of this.vehicles) {
@@ -1291,6 +1314,7 @@ export class Game {
   }
 
   // ------------------------------------------------------------ CAMERA
+  get scoped() { return this.aiming && !this.player?.vehicle && this.player?.def.id === "sniper"; }
   updateCamera(rdt: number) {
     const p = this.player, cam = this.camera;
     const v = p.vehicle;
@@ -1315,11 +1339,14 @@ export class Game {
     } else {
       if (this.aiming) { dist = 2.2; shoulder = 0.75; fovT = settings.fov / Math.min(def_zoom(p), 2.4); }
       else if (p.crouch) { ty -= 0.45; dist = 3.8; }
-      if (p.def.id === "sniper" && this.aiming) { dist = 0.1; shoulder = 0; fovT = 14; ty = p.y + 1.6; }
+      if (p.def.id === "sniper" && this.aiming) { dist = 0.1; shoulder = 0; fovT = this.down("ShiftLeft") ? 3 : 7; ty = p.y + 1.6; }
       if (p.swim) { ty = p.y + 1.2; }
     }
     this.fovCur = damp(this.fovCur, fovT, 7, rdt);
     cam.fov = this.fovCur; cam.updateProjectionMatrix();
+    this.zoomK = this.scoped ? Math.tan((this.fovCur * Math.PI) / 360) / Math.tan((settings.fov * Math.PI) / 360) : 1;
+    if (this.scene.fog) { const f = this.scene.fog as THREE.FogExp2; if (this.scoped) { f.density = Math.min(f.density, 0.00025); } }
+    if (this.gradePass) { const u = this.gradePass.material.uniforms; u.grain.value = this.scoped ? 0 : 0.02; u.chroma.value = this.scoped ? 0 : 0.002; u.vignette.value = this.scoped ? 0 : 0.22; }
     const cy = Math.cos(this.camPitch), sy = Math.sin(this.camPitch);
     // forward direction (looking from camera): yaw rotates around Y
     const fx = Math.sin(this.camYaw) * cy, fz = Math.cos(this.camYaw) * cy, fy = -sy;
@@ -1345,11 +1372,11 @@ export class Game {
       px = tx + (dx / dl) * use; pz = tz + (dz / dl) * use;
       py = Math.max(this.world.groundAt(px, pz, ty) + 0.4, ty + (dy / dl) * use);
       cam.position.set(px, py, pz);
-      const sh = this.camShake * 0.18;
+      const sh = this.scoped ? 0 : this.camShake * 0.18;
       if (sh > 0.001) cam.position.add(new THREE.Vector3(rand(-sh, sh), rand(-sh, sh), rand(-sh, sh)));
       // the view direction is EXACTLY (yaw, pitch): mouse up/down/left/right always matches what the camera does,
       // and the crosshair ray (screen centre) is the same ray used for shooting
-      cam.lookAt(px + fx * 50, py + fy * 50 + this.camKick * 2.5, pz + fz * 50);
+      cam.lookAt(px + fx * 50, py + fy * 50 + this.camKick * (this.scoped ? 0.3 : 2.5), pz + fz * 50);
       if (p.group && !v) p.group.visible = !(p.def.id === "sniper" && this.aiming);
     }
     // keep sun shadow centred
@@ -1401,7 +1428,7 @@ export class Game {
       ability: this.ability, abilityActive: this.abilityActive, charId: p.charId,
       chars: this.chars.map((c) => ({ id: c.charId, name: c.name, color: CHARACTERS.find((q) => q.id === c.charId)!.color, hp: c.hp / c.maxHp })),
       weapons: WEAPONS.map((wd) => { const s = p.weapons.find((q) => q.id === wd.id); return { id: wd.id, name: wd.name, mag: s?.mag ?? 0, res: s?.res ?? 0, owned: !!s, slot: wd.slot }; }),
-      aiming: this.aiming, scope: this.aiming && def.id === "sniper", hitMarker: this.hitMarker, race: m.act.raceHud(), collectibles: m.act.packagesFound, stunts: m.act.stuntsDone.size,
+      aiming: this.aiming, scope: this.scoped, hitMarker: this.hitMarker, race: m.act.raceHud(), collectibles: m.act.packagesFound, stunts: m.act.stuntsDone.size,
       fade: this.fade, focusFx: this.focusFx, rageFx: this.rageFx, damageFlash: this.damageFlash, waypoint: !!this.waypoint, hudVisible: settings.showHud, checkpointDist: 0,
     });
     this.drawMinimap();
@@ -1465,7 +1492,7 @@ export class Game {
       const raw = localStorage.getItem("neon-syndicate-save"); if (!raw) return false;
       const d = JSON.parse(raw);
       this.cash = d.cash; this.stats = { ...this.stats, ...d.stats }; this.env.setHour(d.hour); this.env.day = d.day || 1; this.ability = d.ability || 0;
-      for (const s of d.chars) { const c = this.chars.find((q) => q.charId === s.id); if (!c) continue; c.x = s.x; c.z = s.z; c.hp = s.hp; c.armor = s.armor; c.weapons = s.weapons; c.cur = s.cur; c.y = this.world.groundAt(c.x, c.z, 5); c.dead = false; c.syncGun(); if (s.outfit) this.rebuildHuman(c, { ...c.human.outfit, ...s.outfit }); }
+      for (const s of d.chars) { const c = this.chars.find((q) => q.charId === s.id); if (!c) continue; c.x = s.x; c.z = s.z; c.hp = c.maxHp; c.armor = s.armor; c.weapons = s.weapons; c.cur = s.cur; this.ensureLoadout(c); c.y = this.world.groundAt(c.x, c.z, 5); c.dead = false; c.syncGun(); if (s.outfit) this.rebuildHuman(c, { ...c.human.outfit, ...s.outfit }); }
       this.missions.load(d.missions);
       this.switchChar(d.char, true);
       this.spawnPersonalVehicle("ren", "sport", "#e4002b"); this.spawnPersonalVehicle("goro", "suv", "#1b1b20"); this.spawnPersonalVehicle("mika", "scooter", "#c84bff");
