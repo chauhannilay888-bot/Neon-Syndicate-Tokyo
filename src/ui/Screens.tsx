@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { game } from "../game/game";
 import { store, useHud, settings, saveSettings } from "../game/store";
+import { ArchiveScreen, ChoiceScreen } from "./Story";
 import { CHARACTERS, DISTRICTS, districtAt, cellLand, N, lineX, lineZ, P, WEAPONS } from "../game/config";
 
 const fmt = (n: number) => "¥" + Math.round(n).toLocaleString("en-US");
@@ -16,9 +17,10 @@ function Title() {
         <h1 className="font-orb font-black leading-[.9] mt-2" style={{ fontSize: 76 }}>
           <span className="text-pink-500 neon-text">NEON</span><br /><span className="text-white" style={{ textShadow: "0 0 18px #00e5ff, 0 0 40px #00e5ff" }}>SYNDICATE</span>
         </h1>
-        <div className="font-orb text-4xl tracking-[.6em] text-yellow-300 neon-text mt-1">TOKYO</div>
+        <div className="font-orb text-2xl tracking-[.3em] text-yellow-300 neon-text mt-3">THE FALL OF TOKYO</div>
+        <div className="mt-2 text-lg opacity-80">Three lives. One conspiracy. A city built on lies.</div>
         {panel === "main" && (
-          <div className="mt-10 flex flex-col gap-2 w-[300px]">
+          <div className="mt-7 flex flex-col gap-2 w-[300px]">
             <button className="btn" onClick={() => game.startGame(false)}>New Game</button>
             <button className="btn" disabled={!hasSave} onClick={() => game.startGame(true)}>Continue</button>
             <button className="btn" onClick={() => setPanel("controls")}>Controls</button>
@@ -31,8 +33,8 @@ function Title() {
         {panel === "about" && (
           <div className="mt-6 w-[540px] panel p-5 text-base leading-snug">
             <div className="font-orb text-sm text-cyan-300 mb-2">THE STORY</div>
-            Three outsiders, one syndicate, one sleepless city. <b>Ren Hayashi</b> drives, <b>Goro Mizuno</b> breaks things, <b>Mika Arai</b> never misses. Take jobs from the enigmatic <b>Madame Kuroi</b>, outrun the <b>Metro Police</b>, and take down the Crimson Koi.
-            <div className="mt-3 text-sm opacity-70">NEON SYNDICATE: THE FALL OF TOKYO — Three lives. One conspiracy. A city built on lies.</div>
+            A body surfaces near Tokyo Bay and <b>Ren Takahashi</b> is told his father may not have died the way he was told. <b>Goro Mizuno</b> is looking for his sister. <b>Mika Kurosawa</b> found an account that should not exist. A five-act thriller with three endings, inside an open city.
+            <div className="mt-3 text-sm opacity-70">Story, vehicles, weapons, brands and music are made for this game; the score is synthesised in code. Character models: Microsoft Rocketbox (MIT License, © Microsoft). Voices are AI-generated with Kokoro-82M (Apache-2.0), not human actors. Landmarks are loosely inspired by real Tokyo districts.</div>
             <button className="btn mt-4" onClick={() => setPanel("main")}>Back</button>
           </div>
         )}
@@ -48,7 +50,7 @@ function ControlsList() {
     ["W A S D", "Move / drive"], ["Mouse", "Look / aim"], ["Shift", "Sprint / vehicle boost"], ["Space", "Jump / handbrake / heli up"], ["C", "Crouch / look back (car) / heli down"], ["Z", "Dodge roll"],
     ["LMB / RMB", "Fire / aim and lock on"], ["R", "Reload"], ["Q (hold)", "Weapon wheel (on foot)"], ["Wheel", "Pistol / Sniper / RPG"], ["RMB + Shift", "Sniper scope, extra zoom"], ["1-9", "Select weapon"], ["G", "Throw grenade"],
     ["F", "Enter / exit vehicle (hijack)"], ["E", "Interact · start jobs · shops · vending"], ["Tab (hold)", "Character wheel"], ["X", "Special ability"],
-    ["H", "Horn"], ["E / Q (in car)", "Next / previous radio station"], ["N", "Radio next"], ["V", "Camera view"], ["M", "Map (click to set waypoint)"], ["T", "Phone"], ["Esc", "Pause"],
+    ["H", "Horn"], ["E / Q (in car)", "Next / previous radio station"], ["N", "Radio next"], ["V", "Camera view"], ["M", "Map (click to set waypoint)"], ["T", "Phone"], ["J", "Story archive"], ["Enter", "Next story line"], ["Backspace", "Skip a scene"], ["Esc", "Pause"],
   ];
   return (
     <div className="panel p-4 grid grid-cols-2 gap-x-6 gap-y-1 text-sm max-h-[60vh] overflow-auto">
@@ -70,6 +72,8 @@ function SettingsPanel() {
   return (
     <div className="panel p-4 flex flex-col gap-2 max-h-[62vh] overflow-auto">
       <Slider label="Master volume" k="master" /><Slider label="Music volume" k="music" /><Slider label="Effects volume" k="sfx" />
+      <Slider label="Voice volume" k="voice" /><Slider label="Subtitle size" k="subtitleSize" min={0.8} max={1.6} step={0.1} />
+      <Toggle label="Cinematic dialogue advances by itself" k="autoplay" /><Toggle label="Skip cinematics automatically" k="skipCinematics" />
       <Slider label="Mouse sensitivity" k="sens" min={0.2} max={3} step={0.05} /><Slider label="Field of view" k="fov" min={55} max={100} step={1} />
       <Slider label="Draw distance" k="drawDist" min={0.5} max={2} step={0.1} /><Slider label="Traffic density" k="traffic" min={0} max={1.5} step={0.1} /><Slider label="Pedestrian density" k="peds" min={0} max={1.5} step={0.1} />
       <label className="flex items-center justify-between text-sm"><span>Graphics quality</span><select className="bg-black/60 border border-white/30 px-2 py-1" value={settings.quality} onChange={(e) => upd({ quality: e.target.value as any }, true)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
@@ -93,6 +97,7 @@ function Pause() {
             <button className="btn" onClick={() => game.resume()}>Resume</button>
             <button className="btn" onClick={() => store.set({ screen: "map" })}>Map</button>
             <button className="btn" onClick={() => setTab("missions")}>Jobs & Progress</button>
+            <button className="btn" onClick={() => store.set({ screen: "archive" })}>Story Archive</button>
             <button className="btn" onClick={() => { store.set({ stats: game.statsView() }); setTab("stats"); }}>Stats</button>
             <button className="btn" onClick={() => setTab("settings")}>Settings</button>
             <button className="btn" onClick={() => setTab("controls")}>Controls</button>
@@ -296,7 +301,7 @@ export function Screens() {
       {screen === "loading" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center scan" style={{ background: "radial-gradient(circle at 50% 40%, #1a0d33, #05060b 70%)" }}>
           <div className="font-orb text-6xl font-black text-pink-500 neon-text flick">NEON <span className="text-cyan-300">SYNDICATE</span></div>
-          <div className="font-orb text-2xl tracking-[.6em] text-yellow-300 neon-text mt-2">TOKYO</div>
+          <div className="font-orb text-2xl tracking-[.3em] text-yellow-300 neon-text mt-2">THE FALL OF TOKYO</div>
           <div className="w-[420px] h-2 bg-white/10 mt-10 overflow-hidden"><div className="h-full" style={{ width: `${h.loadPct * 100}%`, background: "linear-gradient(90deg,#ff2d95,#00e5ff)", boxShadow: "0 0 14px #ff2d95", transition: "width .3s" }} /></div>
           <div className="mt-3 text-sm opacity-70 font-orb">{h.loadMsg}</div>
         </div>
@@ -308,6 +313,8 @@ export function Screens() {
       {screen === "shop" && <Shop />}
       {screen === "arcade" && <Arcade />}
       {screen === "pachinko" && <Pachinko />}
+      {screen === "choice" && <ChoiceScreen />}
+      {screen === "archive" && <ArchiveScreen />}
     </>
   );
 }

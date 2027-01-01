@@ -107,7 +107,7 @@ export function updatePeds(g: any, dt: number) {
       animatePed(g, p, dt, 0);
       continue;
     }
-    if (p.kind === "char") { pedPhysics(g, p, dt); animatePed(g, p, dt, d); continue; }
+    if (p.kind === "char") { const t = p.goTo; if (t && Math.hypot(t.x - p.x, t.z - p.z) > 0.25) pedPhysics(g, p, dt, t.x, t.z, t.speed); else { p.goTo = null; pedPhysics(g, p, dt); } animatePed(g, p, dt, d); continue; }
     if (p.dead || p.stun > 0) {
       deadOrStunned(g, p, dt);
       animatePed(g, p, dt, d); // apply fall pose so bodies don't freeze upright
@@ -158,10 +158,10 @@ function animatePed(g: any, p: Ped, dt: number, dist: number) {
   const sp = Math.hypot(p.vx, p.vz);
   const aimingGun = p.aiming && !!p.weapon && p.def.type !== "melee";
   p.human.pose(dt, {
-    speed: sp, aim: aimingGun, aimPitch: p.aimPitch, seated: false, driving: false, dead: p.dead, swim: p.swim, crouch: p.crouch, melee: p.meleeT, twoHand: p.def.twoHand,
+    speed: sp, aim: aimingGun, aimPitch: p.aimPitch, seated: p.sit, driving: false, dead: p.dead, swim: p.swim, crouch: p.crouch, melee: p.meleeT, twoHand: p.def.twoHand,
     hasGun: !!p.weapon && p.def.type !== "melee", lie: p.dead || p.stun > 0 ? 1 : 0, roll: p.rollT > 0 ? p.rollT : 0, cower: p.state === "cower", phone: p.state === "idle" && p.phoneT > 0, throwT: p.throwT,
     air: p.vy !== 0 && !p.dead,
-    mood: p.dead ? "neutral" : p.state === "flee" ? "surprise" : p.hostile ? "angry" : p.objective && p.state === "idle" ? "talk" : p.state === "idle" && p.waitT > 0 && p.id % 3 === 0 ? "talk" : p.kind === "civ" && p.id % 5 === 0 ? "happy" : "neutral",
+    mood: p.dead ? "neutral" : p.talking ? "talk" : p.state === "flee" ? "surprise" : p.hostile ? "angry" : p.objective && p.state === "idle" ? "talk" : p.state === "idle" && p.waitT > 0 && p.id % 3 === 0 ? "talk" : p.kind === "civ" && p.id % 5 === 0 ? "happy" : "neutral",
   });
   if (p.throwT >= 0) { p.throwT += dt * 2.2; if (p.throwT > 1) p.throwT = -1; }
   p.syncTransform();

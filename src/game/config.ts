@@ -1,6 +1,6 @@
 // Static game data: city grid, districts, weapons, vehicles, characters, radio stations
 export const GAME_TITLE = "NEON SYNDICATE";
-export const GAME_SUB = "THE FALL OF TOKYO";
+export const GAME_SUB = "TOKYO";
 
 // ---------- City grid ----------
 export const P = 110; // block pitch (m)
@@ -143,9 +143,9 @@ export interface CharDef {
   top: string; bottom: string; jacket: string | null; ability: string; abilityDesc: string; bio: string; build: number; female: boolean;
 }
 export const CHARACTERS: CharDef[] = [
-  { id: "ren", name: "Ren Takahashi", short: "Ren", role: "The Outsider", color: "#ff8a1f", skin: "#e0b48f", hair: "#16161a", top: "#e9e9ee", bottom: "#1f2a3c", jacket: "#c8341f", ability: "Slipstream", abilityDesc: "Time slows while driving. Grip and handling are boosted.", bio: "27. Calm, observant. Son of detective Kenji Takahashi. Seeks the truth about his father's death and the Black Veil.", build: 1, female: false },
-  { id: "goro", name: "Goro Mizuno", short: "Goro", role: "The Enforcer", color: "#2d8cff", skin: "#d6a67f", hair: "#222", top: "#10131a", bottom: "#1a1c22", jacket: "#2b2f3a", ability: "Berserk", abilityDesc: "Take 75% less damage and hit three times as hard.", bio: "34. Disciplined and loyal. Works for Madame Kuroi while searching for his missing sister Emi.", build: 1.3, female: false },
-  { id: "mika", name: "Mika Kurosawa", short: "Mika", role: "The Ghost", color: "#c84bff", skin: "#f0c8a8", hair: "#8a2be2", top: "#202030", bottom: "#2c2c3c", jacket: "#5a1fa0", ability: "Deadeye", abilityDesc: "Slow motion while aiming with steady, accurate fire.", bio: "29. Analytical cybersecurity specialist. Investigating her father Hiroshi's disappearance and Project Zero.", build: 0.88, female: true },
+  { id: "ren", name: "Ren Takahashi", short: "Ren", role: "The Outsider · Driver", color: "#ff8a1f", skin: "#e0b48f", hair: "#16161a", top: "#e9e9ee", bottom: "#1f2a3c", jacket: "#c8341f", ability: "Slipstream", abilityDesc: "Time slows while driving. Grip and handling are boosted.", bio: "A calm, observant loner who learned to drive on the Gunma passes. His detective father died accused of corruption.", build: 1, female: false },
+  { id: "goro", name: "Goro Mizuno", short: "Goro", role: "The Enforcer", color: "#2d8cff", skin: "#d6a67f", hair: "#222", top: "#10131a", bottom: "#1a1c22", jacket: "#2b2f3a", ability: "Berserk", abilityDesc: "Take 75% less damage and hit three times as hard.", bio: "Disciplined, loyal and explosive when pushed. Works for Madame Kuroi because she promised to help find his sister Emi.", build: 1.3, female: false },
+  { id: "mika", name: "Mika Kurosawa", short: "Mika", role: "The Ghost · Hacker & Marksman", color: "#c84bff", skin: "#f0c8a8", hair: "#8a2be2", top: "#202030", bottom: "#2c2c3c", jacket: "#5a1fa0", ability: "Deadeye", abilityDesc: "Slow motion while aiming with steady, accurate fire.", bio: "Cybersecurity specialist with a dry tongue and few friends. Her father vanished after she found a ghost account in his company.", build: 0.88, female: true },
 ];
 
 // ---------- Radio ----------

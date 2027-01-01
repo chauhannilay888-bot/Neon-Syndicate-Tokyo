@@ -38,6 +38,7 @@ function prepareClip(g: GLTF, name: string): ClipInfo {
 export const modelFiles = (): string[] => [...new Set(Object.values(roster).flat() as string[])];
 export const isLoaded = (n: string) => models.has(n);
 
+export async function ensureModel(name: string) { try { await loadModel(name); } catch (e) { console.warn("character failed to load", name, e); } }
 async function loadModel(name: string) {
   if (models.has(name)) return;
   const g = await load(`${name}.glb`);

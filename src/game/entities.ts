@@ -346,7 +346,7 @@ export class Ped {
   idleT = 0; waitT = 0; phoneT = 0; cashDrop = 0; scream = 0;
   outfitKey = ""; name = ""; mission = false; objective = false; shootT = 0; alertT = 0; chaseNodeT = 0;
   ragVx = 0; ragVz = 0; ragVy = 0; carjackT = 0; blip: string | null = null; invulnerable = false; busted = 0;
-  heliAlt = 0; stun = 0; tag = ""; threatX = 0; threatZ = 0; speedNow = 0; charKills = 0; hidden = false; crossWait = 0; lastCopSee = 0;
+  heliAlt = 0; stun = 0; tag = ""; threatX = 0; threatZ = 0; speedNow = 0; charKills = 0; talking = false; sit = false; goTo: { x: number; z: number; speed: number } | null = null; hidden = false; crossWait = 0; lastCopSee = 0;
 
   constructor(outfit: Outfit, kind: PedKind) {
     this.human = new Human(outfit);

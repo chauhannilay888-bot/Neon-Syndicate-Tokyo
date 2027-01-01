@@ -1,11 +1,19 @@
 import { useSyncExternalStore } from "react";
 
-export type Screen = "loading" | "title" | "game" | "pause" | "map" | "phone" | "shop" | "controls" | "settings" | "stats" | "credits" | "arcade" | "pachinko";
+export type Screen = "loading" | "title" | "game" | "pause" | "map" | "phone" | "shop" | "controls" | "settings" | "stats" | "credits" | "arcade" | "pachinko" | "archive" | "choice";
 
 export interface Notice { id: number; text: string; kind: "info" | "good" | "bad" | "stunt" | "mission"; ttl: number }
 export interface ShopItem { id: string; label: string; sub: string; price: number; kind: string }
 
+export interface StoryUi {
+  line: { who: string; text: string; color: string; portrait: string } | null;
+  cine: boolean; skippable: boolean;
+  card: { kicker: string; title: string; sub: string } | null;
+  choice: { prompt: string; options: { label: string; sub: string }[] } | null;
+  act: string; newEntry: string;
+}
 export interface HudState {
+  story: StoryUi;
   screen: Screen;
   loadPct: number; loadMsg: string;
   health: number; maxHealth: number; armor: number; cash: number; fps: number;
@@ -37,6 +45,7 @@ export interface HudState {
 }
 
 const initial: HudState = {
+  story: { line: null, cine: false, skippable: false, card: null, choice: null, act: "", newEntry: "" },
   screen: "loading", loadPct: 0, loadMsg: "Starting engine…",
   health: 200, maxHealth: 200, armor: 0, cash: 0, wanted: 0, wantedFlash: false, searching: false, fps: 0,
   clock: "19:30", weather: "Clear", day: 1, district: "", districtJp: "",
@@ -68,12 +77,13 @@ export function useHud(): HudState {
 }
 
 export interface Settings {
+  voice: number; autoplay: boolean; skipCinematics: boolean; subtitleSize: number;
   master: number; music: number; sfx: number; sens: number; invertY: boolean; fov: number; quality: "low" | "medium" | "high";
   traffic: number; peds: number; shadows: boolean; bloom: boolean; ssao: boolean; reflections: boolean; drawDist: number; minimapRot: boolean; showHud: boolean;
   autoOptimize: boolean;
 }
 export const settings: Settings = {
-  master: 0.8, music: 0.7, sfx: 0.9, sens: 1, invertY: false, fov: 68, quality: "high", traffic: 1, peds: 1, shadows: true, bloom: true, ssao: true, reflections: true, drawDist: 1, minimapRot: true, showHud: true,
+  voice: 1, autoplay: true, skipCinematics: false, subtitleSize: 1, master: 0.8, music: 0.7, sfx: 0.9, sens: 1, invertY: false, fov: 68, quality: "high", traffic: 1, peds: 1, shadows: true, bloom: true, ssao: true, reflections: true, drawDist: 1, minimapRot: true, showHud: true,
   autoOptimize: true,
 };
 try {

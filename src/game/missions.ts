@@ -10,7 +10,7 @@ import { Mesher, hexRGB } from "./mesher";
 type G = any;
 export interface Step { text: string; sub?: string; start?: (m: Run) => void; update: (m: Run, dt: number) => "done" | "fail" | string | void; noSwitch?: boolean }
 export interface Run { def: MissionDef; g: G; idx: number; steps: Step[]; t: number; peds: Ped[]; vehs: Vehicle[]; data: any; timer: number | null; markers: { x: number; z: number; color: number; r?: number }[]; failText: string; stepT: number }
-export interface MissionDef { id: string; name: string; char: string; desc: string; reward: number; requires: string[]; start: () => { x: number; z: number }; build: (g: G, m: Run) => Step[]; intro: string }
+export interface MissionDef { id: string; name: string; char: string; desc: string; reward: number; requires: string[]; start: () => { x: number; z: number }; build: (g: G, m: Run) => Step[]; intro: string; story?: boolean; mood?: string; unlock?: string[] }
 
 const CC: Record<string, number> = { ren: 0xff8a1f, goro: 0x2d8cff, mika: 0xc84bff };
 const TAKAHASHI = "#e8c64a";
@@ -40,17 +40,19 @@ export class MissionSystem {
     }
     return out;
   }
+  /** story jobs win when a side job starts at almost the same spot */
+  ordered() { return [...this.defs].sort((a, b) => Number(!!b.story) - Number(!!a.story)); }
   prompt() {
     if (this.run) return this.run.def.id === "x" ? "" : this.runPrompt();
     const p = this.g.player;
-    for (const d of this.defs) if (this.available(d)) { const s = d.start(); if (Math.hypot(s.x - p.x, s.z - p.z) < 3.4) return `[E] Start job: ${d.name}` + (p.charId !== d.char ? ` (as ${CHARACTERS.find((c) => c.id === d.char)!.short})` : ""); }
+    for (const d of this.ordered()) if (this.available(d)) { const s = d.start(); if (Math.hypot(s.x - p.x, s.z - p.z) < 3.4) return `[E] Start job: ${d.name}` + (p.charId !== d.char ? ` (as ${CHARACTERS.find((c) => c.id === d.char)!.short})` : ""); }
     return this.act.prompt();
   }
   runPrompt() { return this.run!.data.prompt || ""; }
   tryInteract(): boolean {
     const p = this.g.player;
     if (this.run) { return !!this.run.data.interact?.(); }
-    for (const d of this.defs) if (this.available(d)) { const s = d.start(); if (Math.hypot(s.x - p.x, s.z - p.z) < 3.4) { this.begin(d); return true; } }
+    for (const d of this.ordered()) if (this.available(d)) { const s = d.start(); if (Math.hypot(s.x - p.x, s.z - p.z) < 3.4) { this.begin(d); return true; } }
     return this.act.interact();
   }
   begin(d: MissionDef) {
@@ -63,7 +65,8 @@ export class MissionSystem {
       this.suppressCrime = false;
       const run: Run = { def: d, g, idx: 0, steps: [], t: 0, peds: [], vehs: [], data: {}, timer: null, markers: [], failText: "", stepT: 0 };
       this.run = run; run.steps = d.build(g, run);
-      g.showBanner(d.name, d.intro, "mission", 4.5);
+      if (d.story) g.story.showCard(`${g.story.act() >= 1 ? "ACT " + ["", "I", "II", "III", "IV", "V"][g.story.act()] : "STORY"} · ${CHARACTERS.find((c) => c.id === d.char)!.name}`, d.name, d.intro, 5);
+      else g.showBanner(d.name, d.intro, "mission", 4.5);
       this.enterStep();
       g.fadeTo(0);
     });
@@ -95,6 +98,8 @@ export class MissionSystem {
     g.showBanner("MISSION PASSED", `${r.def.name}  ·  ${fmtMoney(r.def.reward)}`, "pass", 4);
     g.ability = Math.min(1, g.ability + 0.4);
     r.markers = [];
+    g.story.clearOptional();
+    if (r.def.story) { g.story.unlock(r.def.unlock || []); g.save(); g.notify("Progress saved", "info"); }
     if (this.done.size === this.defs.length) { g.say("Madame Kuroi", "The Syndicate owes you everything. Tokyo is yours, now.", TAKAHASHI, 6); }
   }
   fail(txt: string) {
@@ -107,6 +112,7 @@ export class MissionSystem {
     for (const p of r.peds) { p.mission = false; p.objective = false; }
     for (const v of r.vehs) { v.tag = ""; if (v.ai === "mission") v.ai = "traffic"; if (!v.isPlayer && v.ai === "traffic" && !v.driver) v.ai = "none"; }
     this.run = null; this.suppressCrime = false; g.setWanted(0);
+    if (r.def.story) g.story.missionEnd();
     r.data.cleanup?.();
   }
   onPlayerDeath() { if (this.run) this.fail("Wasted"); }
@@ -122,7 +128,8 @@ export class MissionSystem {
       chaseDrive(g, v, dt); v.sirenOn = false;
       const pl = g.player.vehicle ? g.player.vehicle.driver : g.player;
       if (v.driver && pl) { const d = Math.hypot(pl.x - v.x, pl.z - v.z); if (d < 45 && d > 3) shootAt(g, v.driver, pl, dt, true); }
-    } else if (v.tag === "runner") {
+    } else if (v.tag === "shadow") { g.story.driveShadow(v, dt); }
+    else if (v.tag === "runner") {
       const path: { x: number; z: number }[] = v.path as any;
       while (path.length > 1 && Math.hypot(path[0].x - v.x, path[0].z - v.z) < 14) path.shift();
       const wp = path[0]; if (!wp) { v.input.brake = 1; v.input.throttle = 0; return; }
@@ -163,12 +170,12 @@ export class MissionSystem {
     // ----------------------------------------------------------- 1. Neon Welcome (Ren)
     this.defs.push({
       id: "m1", name: "Neon Welcome", char: "ren", reward: 6000, requires: [], intro: "Reclaim the stolen Kaze GT.",
-      desc: "Madame Kuroi needs a stolen sports car recovered from the Crimson Koi.",
+      desc: "Madame Kuroi needs a stolen sports car recovered from the Crimson Koi.", story: true, unlock: ["kuroi", "ev_call"],
       start: () => me.place(4, 12, "N", 0.55),
       build: (g, m) => {
         const car = me.roadPt(12, 8, 50, 5); const garage = me.roadPt(10, 3, 28, 5);
         return [
-          me.talk([[kuroi, "Ren. The Crimson Koi grabbed one of our Kaze GTs. It's sitting in a Ginza alley."], [kuroi, "Get it back and bring it to the Akihabara garage. They WILL follow."]]),
+          g.story.meetKuroi(me.place(4, 12, "N", 0.55)),
           { text: "Get to the stolen Kaze GT in Ginza", sub: "Use a car, a bike, or your feet.", start: (r) => {
             const v = spawnVehicle(g, "sport", car.x, car.z, 0, "#d6a41e"); v.tag = "target"; v.ai = "none"; r.vehs.push(v); r.data.car = v; v.locked = false; g.waypoint = { x: car.x, z: car.z };
             for (let k = 0; k < 2; k++) me.gang(r, car.x + rand(-8, 8), car.z + rand(-8, 8), "pistol");
@@ -179,7 +186,7 @@ export class MissionSystem {
             me.suppressCrime = false;
             r.data.checkFail = () => (r.data.car.dead || r.data.car.hp <= 0 ? "The car was destroyed" : null);
           }, update: (r) => { r.markers = [{ x: garage.x, z: garage.z, color: 0xffee33, r: 1.6 }]; const car = r.data.car; if (g.player.vehicle === car && Math.hypot(car.x - garage.x, car.z - garage.z) < 9) return "done"; if (g.player.vehicle !== car && r.stepT > 3 && Math.hypot(g.player.x - car.x, g.player.z - car.z) > 40) return "You abandoned the car"; } },
-          me.talk([[kuroi, "Beautiful. Kaze GT, safe and sound. The Koi will remember this, Ren."], [kuroi, "Next: Goro has a collection job in Kabukicho. Keep an eye on your phone."]]),
+          g.story.kuroiCall(garage),
         ];
       },
     });

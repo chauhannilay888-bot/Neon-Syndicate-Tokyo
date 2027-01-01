@@ -1,93 +1,68 @@
-// NEON SYNDICATE: THE FALL OF TOKYO — Story Data
-// Structured campaign data, dialogue, character bios, mission outlines.
+// Story data: who speaks, and what the archive reveals. Spoken lines live in lines.json (tools/voice/script.py).
+import lines from "./lines.json";
 
-export interface DialogueLine {
-  speaker: string;
-  text: string;
-  color?: string;
-  dur?: number;
-  voiceId?: string; // for future voice asset loading
-}
+export const LINES = lines as unknown as Record<string, [string, string]>;
 
-export interface StoryCharacter {
-  id: string;
-  name: string;
-  age: number;
-  role: string;
-  bio: string;
-  voiceNote: string;
-}
-
-export const STORY_CHARACTERS: Record<string, StoryCharacter> = {
-  ren: { id: "ren", name: "Ren Takahashi", age: 27, role: "The Outsider", bio: "Intelligent, calm, observant. Son of detective Kenji Takahashi, publicly accused of corruption and reported dead. Receives a message claiming his father was innocent.", voiceNote: "Young adult male, calm, grounded, slightly deep." },
-  goro: { id: "goro", name: "Goro Mizuno", age: 34, role: "The Enforcer", bio: "Aggressive, disciplined, loyal. Younger sister Emi disappeared after he witnessed a secret meeting. Became a Syndicate operative under Madame Kuroi.", voiceNote: "Mature male, deep, firm, powerful, occasionally strained." },
-  mika: { id: "mika", name: "Mika Kurosawa", age: 29, role: "The Ghost", bio: "Intelligent, analytical, sarcastic, emotionally guarded. Cybersecurity specialist whose father Hiroshi disappeared after she found suspicious transactions. Possesses a fragment of Project Zero.", voiceNote: "Adult female, clear, confident, intelligent, dry delivery." },
-  kuroi: { id: "kuroi", name: "Madame Kuroi", age: 48, role: "Syndicate Leader", bio: "Elegant, calculating leader of the Syndicate. Recruits the three protagonists. Knew Kenji Takahashi. Complicated history with the Black Veil. Morally ambiguous.", voiceNote: "Mature female, elegant, composed, authoritative." },
-  sato: { id: "sato", name: "Akira Sato", age: 61, role: "Main Antagonist", bio: "Respected businessman and philanthropist who secretly controls the Black Veil. Prefers manipulation over direct confrontation.", voiceNote: "Mature male, smooth, controlled, intimidating." },
-  kenji: { id: "kenji", name: "Kenji Takahashi", age: 0, role: "Ren's Father", bio: "Former detective who investigated the Black Veil. Officially dead after the Night of Silence, but evidence suggests otherwise." },
-  emi: { id: "emi", name: "Emi Mizuno", age: 0, role: "Goro's Sister", bio: "Disappeared after investigating the Black Veil. Connected to Project Zero." },
-  hiroshi: { id: "hiroshi", name: "Hiroshi Kurosawa", age: 0, role: "Mika's Father", bio: "Technology executive who helped develop Project Zero and later became involved with Akira Sato." },
-  daichi: { id: "daichi", name: "Daichi Moriyama", age: 0, role: "Crimson Koi Leader", bio: "Leader of the Crimson Koi gang, manipulated by the Black Veil." },
+export interface Speaker { name: string; color: string; model: string | null }
+export const SPEAKERS: Record<string, Speaker> = {
+  ren: { name: "Ren", color: "#ff8a1f", model: "Male_Adult_10" },
+  goro: { name: "Goro", color: "#2d8cff", model: "Male_Adult_04" },
+  mika: { name: "Mika", color: "#c84bff", model: "Female_Adult_12" },
+  kuroi: { name: "Madame Kuroi", color: "#e8c64a", model: "Business_Female_01" },
+  sato: { name: "Akira Sato", color: "#ff5a5a", model: "Business_Male_06" },
+  kenji: { name: "Kenji Takahashi", color: "#7fd8c0", model: "Business_Male_03" },
+  emi: { name: "Emi Mizuno", color: "#ff9ac0", model: "Female_Adult_02" },
+  hiroshi: { name: "Hiroshi Kurosawa", color: "#9ab4ff", model: "Business_Male_01" },
+  daichi: { name: "Daichi Moriyama", color: "#ff4040", model: "Male_Adult_18" },
+  thug: { name: "Koi Soldier", color: "#d07070", model: "Male_Adult_07" },
+  civilian: { name: "Witness", color: "#cccccc", model: "Female_Adult_07" },
+  tv: { name: "News", color: "#9fd8ff", model: null },
+  unknown: { name: "Unknown Number", color: "#b0ffb0", model: null },
 };
 
-export const PROLOGUE_DIALOGUE: DialogueLine[] = [
-  { speaker: "Unknown", text: "You don't know me.", color: "#aaa", dur: 3.5 },
-  { speaker: "Unknown", text: "But I knew your father.", color: "#aaa", dur: 3.5 },
-  { speaker: "Unknown", text: "He didn't die because he was corrupt.", color: "#aaa", dur: 4 },
-  { speaker: "Unknown", text: "He died because he discovered something he wasn't supposed to see.", color: "#aaa", dur: 5 },
-  { speaker: "Unknown", text: "If you want the truth, go to Shinjuku. Ask for Madame Kuroi.", color: "#ff8a1f", dur: 5 },
-  { speaker: "Unknown", text: "ONE MORE THING. DON'T TRUST ANYONE.", color: "#ff4040", dur: 4.5 },
-];
+export const ACTS = ["Prologue", "Act I · Three Strangers", "Act II · The False King", "Act III · The City of Lies", "Act IV · The Betrayal", "Act V · The Last Light of Tokyo"];
 
-export interface StoryMission {
-  id: string;
-  name: string;
-  act: number;
-  char: string;
-  desc: string;
-  intro: string;
-  objective: string;
-  requires: string[];
-  reward: number;
-  locationHint: string;
-}
-
-export const STORY_MISSIONS: StoryMission[] = [
-  // Prologue / Act 0
-  { id: "neon_welcome", name: "Neon Welcome", act: 0, char: "ren", desc: "Travel to Shinjuku and meet Madame Kuroi. Recover a stolen vehicle connected to the Crimson Koi.", intro: "The message was clear. Find Madame Kuroi in Shinjuku.", objective: "Meet Madame Kuroi at Shinjuku", requires: [], reward: 2500, locationHint: "shinjuku" },
-  // Act I
-  { id: "fathers_shadow", name: "Father's Shadow", act: 1, char: "ren", desc: "Investigate locations connected to Kenji Takahashi's last cases.", intro: "Your father's case files were incomplete. Something is missing.", objective: "Investigate the old precinct records", requires: ["neon_welcome"], reward: 3000, locationHint: "marunouchi" },
-  { id: "sisters_echo", name: "Sister's Echo", act: 1, char: "goro", desc: "Follow a lead on Emi while working a Syndicate job.", intro: "Madame Kuroi has a job. And maybe a clue about Emi.", objective: "Complete the enforcement job and search the site", requires: ["neon_welcome"], reward: 3500, locationHint: "roppongi" },
-  { id: "ghost_protocol", name: "Ghost Protocol", act: 1, char: "mika", desc: "Trace suspicious transactions linked to Akira Sato.", intro: "The ledger doesn't lie. Sato's name keeps appearing.", objective: "Access the corporate server remotely", requires: ["neon_welcome"], reward: 3200, locationHint: "ginza" },
-  { id: "convergence", name: "Convergence", act: 1, char: "ren", desc: "All three meet at an abandoned Tokyo Port warehouse.", intro: "The leads point to the same place. Tokyo Port.", objective: "Reach the abandoned warehouse", requires: ["fathers_shadow", "sisters_echo", "ghost_protocol"], reward: 5000, locationHint: "port" },
-  // Act II
-  { id: "false_king", name: "The False King", act: 2, char: "goro", desc: "Confront the Crimson Koi and Daichi Moriyama.", intro: "The Crimson Koi are moving. Daichi thinks he's in control.", objective: "Infiltrate Crimson Koi territory", requires: ["convergence"], reward: 4500, locationHint: "shibuya" },
-  { id: "eclipse_signal", name: "Eclipse Signal", act: 2, char: "mika", desc: "Intercept communications about Operation Eclipse.", intro: "They're calling it Operation Eclipse. We need to know what it is.", objective: "Locate the signal source", requires: ["false_king"], reward: 4000, locationHint: "odaiba" },
-  { id: "kuroi_vanishes", name: "Kuroi Vanishes", act: 2, char: "ren", desc: "Madame Kuroi disappears. The Syndicate falls into chaos.", intro: "She's gone. And now everyone is looking for us.", objective: "Survive the Syndicate purge and escape", requires: ["eclipse_signal"], reward: 5500, locationHint: "shinjuku" },
-  // Act III
-  { id: "city_of_lies", name: "City of Lies", act: 3, char: "ren", desc: "Find evidence that contradicts Kenji's official death.", intro: "The death certificate doesn't match the timeline.", objective: "Recover the Night of Silence files", requires: ["kuroi_vanishes"], reward: 4800, locationHint: "palace" },
-  { id: "emi_choice", name: "Emi's Choice", act: 3, char: "goro", desc: "Discover whether Emi entered the Black Veil voluntarily.", intro: "The messages from Emi... they don't sound forced.", objective: "Find Emi's last known location", requires: ["city_of_lies"], reward: 5000, locationHint: "sumida" },
-  { id: "zero_fragment", name: "Zero Fragment", act: 3, char: "mika", desc: "Learn that Hiroshi's credentials recently accessed Project Zero.", intro: "Dad's credentials were used yesterday. He's alive.", objective: "Trace the Project Zero access", requires: ["emi_choice"], reward: 5200, locationHint: "shiodome" },
-  // Act IV
-  { id: "the_betrayal", name: "The Betrayal", act: 4, char: "ren", desc: "Madame Kuroi returns. Confront her about Kenji.", intro: "She knew. All this time, she knew he was alive.", objective: "Confront Madame Kuroi", requires: ["zero_fragment"], reward: 6000, locationHint: "roppongi" },
-  { id: "satos_offer", name: "Sato's Offer", act: 4, char: "mika", desc: "Akira Sato offers a deal. Question each other's loyalty.", intro: "Sato wants to talk. That is never a good sign.", objective: "Meet Sato and decide", requires: ["the_betrayal"], reward: 6500, locationHint: "marunouchi" },
-  // Act V
-  { id: "last_light", name: "The Last Light of Tokyo", act: 5, char: "ren", desc: "Final convergence. Find family. Stop Operation Eclipse.", intro: "Sato is activating Eclipse. This ends tonight.", objective: "Stop Operation Eclipse and confront Sato", requires: ["satos_offer"], reward: 10000, locationHint: "odaiba" },
-];
-
-export type EndingId = "dawn" | "new_king" | "last_betrayal";
-
-export const ENDINGS: Record<EndingId, { title: string; desc: string }> = {
-  dawn: { title: "The Dawn", desc: "The Black Veil is exposed and the organisation collapses." },
-  new_king: { title: "The New King", desc: "The protagonists take control of the criminal network instead of destroying it." },
-  last_betrayal: { title: "The Last Betrayal", desc: "Mika preserves Project Zero rather than releasing it. The protagonists separate." },
+export type ArchiveKind = "People" | "Evidence" | "Recordings" | "Events" | "Relationships";
+export interface Entry { kind: ArchiveKind; title: string; text: string; lines?: string[] }
+/** Nothing here is visible until the story or an event unlocks its key. */
+export const ARCHIVE: Record<string, Entry> = {
+  ren: { kind: "People", title: "Ren Takahashi, 27 · The Outsider", text: "Calm, watchful, works alone. Grew up as the son of a detective the papers called corrupt." },
+  kenji: { kind: "People", title: "Kenji Takahashi", text: "Detective. Publicly accused of taking bribes. Reported dead seven years ago." },
+  kuroi: { kind: "People", title: "Madame Kuroi, 48", text: "Runs the Syndicate. Courteous, precise, and careful with what she admits to knowing." },
+  goro: { kind: "People", title: "Goro Mizuno, 34 · The Enforcer", text: "Disciplined and loyal. Serves Kuroi because she promised to help find his sister." },
+  emi: { kind: "People", title: "Emi Mizuno", text: "Goro's sister. Missing since the night he saw a meeting he should not have." },
+  mika: { kind: "People", title: "Mika Kurosawa, 29 · The Ghost", text: "Cybersecurity specialist. Dry, guarded, trusts logs more than people." },
+  hiroshi: { kind: "People", title: "Hiroshi Kurosawa", text: "Technology executive and Mika's father. Disappeared after she found his company's ghost account." },
+  sato: { kind: "People", title: "Akira Sato, 61", text: "Businessman and philanthropist. His signature is on an account that should not exist." },
+  daichi: { kind: "People", title: "Daichi Moriyama", text: "Leader of the Crimson Koi. Sells muscle to whoever pays; lately, Black Veil." },
+  ev_message: { kind: "Recordings", title: "The message", text: "Unknown number, the night of the body in the bay.", lines: ["p_msg1", "p_msg2", "p_msg3", "p_msg4"] },
+  ev_call: { kind: "Events", title: "A call Ren was not meant to hear", text: "After the first job, Kuroi told someone that Kenji's son had arrived." },
+  ev_zero: { kind: "Evidence", title: "The Zero meeting", text: "A Koi soldier places Emi at a Project Zero meeting, taking pictures. He says she went willingly." },
+  ev_ledger: { kind: "Evidence", title: "Ghost charity ledger", text: "Payments from Hiroshi Kurosawa's company, countersigned by Akira Sato. Mentions port warehouse seven." },
+  ev_photo: { kind: "Evidence", title: "Torn surveillance photo", text: "Three men at the port, seven years ago. One of them walks like a policeman." },
+  ev_veil: { kind: "Evidence", title: "Black Veil", text: "Not a gang: the people who decide which gangs exist. Corporations, officials, syndicates." },
+  ev_eclipse: { kind: "Evidence", title: "Operation Eclipse", text: "A single switch that rewrites bank records, police files and the news overnight." },
+  ev_koi: { kind: "Evidence", title: "Koi payment slip", text: "Daichi is paid through the same ghost charity." },
+  ev_bracelet: { kind: "Evidence", title: "Hospital bracelet", text: "Kenji Takahashi, admitted two days after his own funeral." },
+  ev_casenote: { kind: "Recordings", title: "Kenji's case note", text: "Left in an evidence locker.", lines: ["b_ke"] },
+  ev_emi: { kind: "Recordings", title: "Emi's recording", text: "Found in the room where she hid.", lines: ["n_emi"] },
+  ev_wall: { kind: "Evidence", title: "Emi's wall", text: "Dates, accounts, and two surnames: Takahashi and Kurosawa." },
+  ev_zerofile: { kind: "Evidence", title: "Project Zero header", text: "Architect: H. Kurosawa. Investigator: K. Takahashi. Protected witness: E. Mizuno." },
+  ev_kuroi: { kind: "Relationships", title: "Akira, Kenji and Kuroi", text: "Once friends. Kuroi helped Kenji stage his death and has kept the secret since." },
+  ev_three: { kind: "Relationships", title: "Three families, one file", text: "Ren, Goro and Mika were not brought together by chance." },
+  ev_family: { kind: "Relationships", title: "Fathers and sisters", text: "Kenji hid to protect Ren. Emi walked in on purpose. Hiroshi stayed, for reasons that are not all noble." },
+  ev_hbackup: { kind: "Recordings", title: "Abandoned phone", text: "A message that never reached Mika.", lines: ["ev_e"] },
+  ev_caller: { kind: "Recordings", title: "Unknown caller", text: "A voice that knows about the funeral.", lines: ["ev_a"] },
+  ev_caller2: { kind: "Recordings", title: "Unknown caller, again", text: "About a door, and who opened it.", lines: ["ev_a2"] },
+  ev_sedan: { kind: "Events", title: "The black sedan", text: "Followed at a distance, then turned away. It did not want a fight." },
+  ev_paper: { kind: "Events", title: "Newspaper", text: "Your night's work, printed as 'gang infighting'. The byline belongs to a Sato foundation paper." },
+  ev_witness: { kind: "Events", title: "Witness at the port", text: "An older man photographed the warehouse every night before the fire." },
+  ev_advice: { kind: "Events", title: "A chance meeting", text: "Someone from the file found you first." },
 };
 
-export const RANDOM_EVENTS = [
-  { id: "unknown_caller", name: "Unknown Caller", desc: "An anonymous call mentions something from your past.", minAct: 1, cooldown: 300 },
-  { id: "black_sedan", name: "The Black Sedan", desc: "A suspicious black sedan follows briefly then disappears.", minAct: 1, cooldown: 240 },
-  { id: "strange_newspaper", name: "Strange Newspaper", desc: "A newspaper references a previous mission with a new clue.", minAct: 2, cooldown: 400 },
-  { id: "unexpected_witness", name: "Unexpected Witness", desc: "A civilian recognises you and tries to communicate.", minAct: 1, cooldown: 360 },
-  { id: "abandoned_phone", name: "Abandoned Phone", desc: "A phone with an audio recording connected to one of the families.", minAct: 2, cooldown: 420 },
-  { id: "unexpected_encounter", name: "Unexpected Encounter", desc: "A supporting character appears unexpectedly.", minAct: 2, cooldown: 500 },
-];
+export const ENDINGS = {
+  dawn: { title: "THE DAWN", sub: "Black Veil is exposed, and the network comes apart.", lines: ["end_dawn1", "end_dawn2"] },
+  king: { title: "THE NEW KING", sub: "The three of you hold the switch now.", lines: ["end_king1", "end_king2"] },
+  betrayal: { title: "THE LAST BETRAYAL", sub: "Mika keeps Project Zero. The three go separate ways.", lines: ["end_betray1", "end_betray2"] },
+} as const;
+export type EndingId = keyof typeof ENDINGS;

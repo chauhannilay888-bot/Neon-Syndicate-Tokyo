@@ -10,11 +10,12 @@ import { GameAudio } from "./audio";
 import { Particles, SkidMarks, Tracers } from "./effects";
 import { Ped, Vehicle } from "./entities";
 import { Human, bodyMat } from "./models";
-import { NarrativeManager } from "./story/narrative";
+import { preloadCharacters, heroModel } from "./characters";
 import { store, settings, saveSettings } from "./store";
 import { clamp, damp, lerp, wrapPi, rand, fmtMoney, pick } from "./util";
 import { spawnPed, removePed, spawnVehicle, removeVehicle, updatePeds, updateTraffic, updatePolice, pedPhysics, makeCivOutfit, makeGangOutfit } from "./ai";
 import { damagePed, explode, fireGun, hitscan, killPed, loudness, startMelee, throwGrenade, updateMelee, updatePickups, updateProjectiles, dropPickup } from "./combat";
+import { Story } from "./story/story";
 import { MissionSystem } from "./missions";
 import { DepthFXPass, GradePass } from "./post";
 import { QUALITY } from "./config";
@@ -40,8 +41,7 @@ export class Game {
   audio = new GameAudio();
   settings = settings;
   fx!: { smoke: Particles; fire: Particles; tracers: Tracers; skid: SkidMarks };
-  missions!: MissionSystem;
-  narrative!: NarrativeManager;
+  missions!: MissionSystem; story!: Story;
   peds: Ped[] = [];
   vehicles: Vehicle[] = [];
   pickups: any[] = [];
@@ -76,7 +76,6 @@ export class Game {
   lookBack = false; carCamYawLag = 0;
   moveSpeedAvg = 0; rollCd = 0; fireHeld = false;
   initialized = false;
-  cinematicActive = false;
 
   // ------------------------------------------------------------ INIT
   async init(canvas: HTMLCanvasElement) {
@@ -99,7 +98,7 @@ export class Game {
     store.set({ loadMsg: "Generating Tokyo…", loadPct: 0.02 });
     await this.world.build((p, m) => store.set({ loadPct: p, loadMsg: m }));
     this.missions = new MissionSystem(this);
-    this.narrative = new NarrativeManager(this);
+    this.story = new Story(this); this.story.attach();
     this.makeMarkers();
     this.hideList = [this.fx.smoke.points, this.fx.fire.points, this.fx.tracers.lines, this.fx.skid.mesh, this.env.rain, ...this.markerPool];
     this.reflect = new PlanarReflections(this.scene, this.world.waterMesh, this.world.waterNormal, this.hideList);
@@ -268,15 +267,16 @@ export class Game {
   startGame(cont: boolean) {
     this.audio.init();
     this.audio.setVolumes(settings.master, settings.music, settings.sfx);
-    if (cont && this.loadSave()) { /* loaded */ }
+    const loaded = cont && this.loadSave();
+    if (loaded) { /* loaded */ }
     else {
+      this.story.reset();
       this.cash = 3200; this.stats = { ...this.stats, kills: 0 };
       this.chars.forEach((c, i) => { const home = this.world.places.find((pl) => pl.id === "safe_" + CHARACTERS[i].id)!; c.x = home.x + 1.5; c.z = home.z + 1.5; c.hp = c.maxHp; c.armor = 0; c.dead = false; c.vehicle = null; c.y = this.world.groundAt(c.x, c.z, 3); });
       this.switchChar("ren", true);
       const p = this.player; p.hp = p.maxHp; p.armor = 0;
       this.env.setHour(19.5); this.env.weather = "clear"; this.env.weatherTarget = "clear"; this.env.rainAmt = 0; this.env.cover = 0.1;
       this.missions.reset();
-      this.narrative.startNewGame();
       // starter ride parked nearby
       this.spawnPersonalVehicle("ren", "sport", "#e4002b");
       this.spawnPersonalVehicle("goro", "suv", "#1b1b20");
@@ -288,6 +288,7 @@ export class Game {
     this.requestLock();
     this.camYaw = this.player.yaw; this.camBehind = true;
     this.radioIdx = -1;
+    if (!this.story.state.prologue) { this.story.prologue(); return; }
     this.notify(`Welcome to Tokyo, ${CHARACTERS.find((c) => c.id === this.player.charId)!.short}.`, "info");
     this.tip("Walk to the glowing marker to start your first job. Press F near a car to drive. Press M for the map.");
   }
@@ -299,6 +300,14 @@ export class Game {
     const v = spawnVehicle(this, model, c.x + (dx / d) * 6, c.z + (dz / d) * 6, Math.atan2(-dz, dx) + 0.4, color);
     v.personal = true; v.ownerChar = charId; v.ai = "none";
     return v;
+  }
+
+  /** take a character out of whatever vehicle they are in, with no exit animation (used by scripted switches) */
+  leaveSeat(p: Ped) {
+    const v = p.vehicle; if (!v) return;
+    if (v.driver === p) { v.driver = null; v.isPlayer = false; v.input.throttle = 0; v.input.handbrake = true; }
+    v.passengers = v.passengers.filter((q) => q !== p);
+    v.model.lean.remove(p.group); this.scene.add(p.group); p.group.visible = true; p.vehicle = null;
   }
 
   switchChar(id: string, instant = false) {
@@ -336,7 +345,7 @@ export class Game {
     window.addEventListener("blur", () => { this.keys.clear(); this.mouse = [false, false, false]; });
     const c = this.canvas;
     c.addEventListener("mousedown", (e) => {
-      if (this.mode === "play" && !this.paused && !this.locked && !this.noLock) this.requestLock();
+      if (this.mode === "play" && !this.paused && !this.locked && !this.noLock && !this.story?.cine) this.requestLock();
       this.mouse[e.button] = true; this.mousePressed[e.button] = true; this.audio.init();
     });
     window.addEventListener("mouseup", (e) => { this.mouse[e.button] = false; });
@@ -346,7 +355,7 @@ export class Game {
     document.addEventListener("pointerlockchange", () => {
       this.locked = document.pointerLockElement === this.canvas;
       store.set({ locked: this.locked });
-      if (!this.locked && this.mode === "play" && !this.paused && !this.noLock && store.get().screen === "game") this.pause("pause");
+      if (!this.locked && this.mode === "play" && !this.paused && !this.noLock && !this.story?.cine && store.get().screen === "game") this.pause("pause");
     });
     document.addEventListener("pointerlockerror", () => { this.noLock = true; store.set({ noLock: true }); });
   }
@@ -355,12 +364,14 @@ export class Game {
   }
   pause(screen: any = "pause") {
     if (this.mode !== "play") return;
-    this.paused = true; store.set({ screen, paused: true, wheel: "none" }); this.wheelMode = "none";
+    this.paused = true; store.set({ screen, paused: true, wheel: "none" }); this.wheelMode = "none"; this.story?.voice.pause();
     if (document.pointerLockElement) document.exitPointerLock();
   }
   resume() {
     this.paused = false; store.set({ screen: "game", paused: false });
-    this.requestLock(); this.audio.init();
+    this.story?.voice.resume();
+    if (!this.story?.cine) this.requestLock();
+    this.audio.init();
   }
   down(code: string) { return this.keys.has(code); }
   hit(code: string) { return this.pressed.has(code); }
@@ -623,7 +634,7 @@ export class Game {
     const p = this.player;
     if (this.paused) {
       const sc = store.get().screen;
-      if ((this.hit("KeyM") && sc === "map") || (this.hit("KeyT") && sc === "phone") || (this.hit("Escape") && sc !== "arcade" && sc !== "pachinko")) { if (sc === "shop") store.set({ shop: null }); this.resume(); }
+      if ((this.hit("KeyM") && sc === "map") || (this.hit("KeyT") && sc === "phone") || (this.hit("Escape") && sc !== "arcade" && sc !== "pachinko" && sc !== "choice") || (this.hit("KeyJ") && sc === "archive")) { if (sc === "shop") store.set({ shop: null }); this.resume(); }
       this.env.timeScale = 0; this.audio.setEngine(false, 0, 0, "car"); this.audio.setSkid(0); this.audio.setSiren(0, false); return; }
     this.env.timeScale = 1 / 60;
     // time scale (abilities)
@@ -661,23 +672,31 @@ export class Game {
       }
     }
     // wheels
-    this.updateWheels(rdt);
+    if (!this.story.cine) this.updateWheels(rdt);
     // controls
-    if (this.hit("Escape") && this.narrative.cinematic.canSkip()) {
-      this.narrative.skip();
-      return;
-    }
-    if (this.hit("KeyM")) { this.pause("map"); return; }
-    if (this.hit("KeyT")) { this.pause("phone"); return; }
+    // scenes own the screen: no player control, only advance / skip
+    const cine = !!this.story.cine;
+    if (cine) {
+      if (this.hit("Enter") || this.hit("Space")) this.story.nextLine();
+      if (this.hit("Backspace")) this.story.skip();
+      if (this.hit("Escape")) { this.pause("pause"); return; }
+      this.mouseDX = this.mouseDY = 0; this.wheel = 0;
+      if (p.vehicle) { const i = p.vehicle.input; i.throttle = 0; i.steer = 0; i.brake = 1; i.reverse = false; } else pedPhysics(this, p, rdt);
+    } else if (this.hit("Enter") && this.story.talking) this.story.nextLine();
+    if (!cine && this.hit("KeyJ")) { this.pause("archive"); return; }
+    if (!cine && this.hit("KeyM")) { this.pause("map"); return; }
+    if (!cine && this.hit("KeyT")) { this.pause("phone"); return; }
+    if (!cine) {
     if (this.hit("KeyN")) this.cycleRadio(1);
     if (this.hit("KeyV")) this.camMode = (this.camMode + 1) % 3;
     if (this.hit("KeyX") && this.ability >= 0.3 && !this.abilityActive) { this.abilityActive = true; this.audio.play("mission"); this.notify(`${CHARACTERS.find((c) => c.id === p.charId)!.ability} activated`, "good"); }
-    if (!p.dead && !this.cinematicActive) {
+    if (!p.dead) {
       if (this.wheelMode === "none") {
         if (p.vehicle) this.updatePlayerVehicle(dt, rdt); else if (p.stun <= 0) this.updatePlayerFoot(dt, rdt);
       } else { this.stopInputs(); if (!p.vehicle) pedPhysics(this, p, dt); }
     }
-    this.updatePlaces(rdt);
+    }
+    if (cine) this.prompt = ""; else this.updatePlaces(rdt);
     // world
     this.env.update(rdt, this.world, this.camera.position, dt);
     this.world.update(rdt, this.time, this.env.night, p.x, p.z);
@@ -692,17 +711,16 @@ export class Game {
     updateMelee(this, p, dt);
     for (const q of this.peds) if (q !== p && q.meleeT >= 0 && q.kind !== "civ") updateMelee(this, q, dt);
     this.missions.update(rdt, dt);
-    this.narrative.update(rdt);
     this.updateMarkers(rdt);
     this.updateFx(dt, rdt);
-    if (!this.cinematicActive) this.updateCamera(rdt);
-    else this.narrative.cinematic.update(rdt); // cinematic drives camera
+    this.story.update(rdt);
+    if (this.story.cine) this.story.camera(rdt); else this.updateCamera(rdt);
     this.updateAudio(rdt);
     this.updateHudData(rdt);
     this.checkRegen(dt);
     // death / respawn flow
     if (p.dead) { this.deadT += rdt; if (this.deadT > 3.6 && store.get().wasted !== "none" && this.fade < 0.1 && !this.fadeCb) { this.fadeTo(1, () => this.respawn()); } }
-    if (this.fadeTarget === 1 && !this.fadeCb && !p.dead && store.get().wasted === "none" && this.fade > 0.9) this.fadeTo(0);
+    if (this.fadeTarget === 1 && !this.fadeCb && !this.story.cine && !p.dead && store.get().wasted === "none" && this.fade > 0.9) this.fadeTo(0);
   }
   stopInputs() {}
 
@@ -1160,6 +1178,7 @@ export class Game {
   // ------------------------------------------------------------ INTERACTION / PLACES
   interact() {
     const p = this.player;
+    if (this.story.interact()) return;
     if (this.missions.tryInteract()) return;
     // vending
     for (const v of this.world.vending) {
@@ -1231,7 +1250,7 @@ export class Game {
         if (!prompt) this.paintT = 0;
         if (!prompt && veh.def.id === "taxi" && veh.kind === "car") { const t = this.missions.act.taxiPrompt(); if (t) prompt = t; }
       } else {
-        const m = this.missions.prompt(); if (m) prompt = m;
+        const m = this.story.prompt() || this.missions.prompt(); if (m) prompt = m;
         if (!prompt) { const pl = this.nearPlace(); if (pl) prompt = this.placeLabel(pl); }
         if (!prompt) for (const v of this.world.vending) if (Math.hypot(v.x - p.x, v.z - p.z) < 1.9) { prompt = "Buy a drink (¥150, +30 HP)"; break; }
         if (!prompt) { let bd = 99, bv: Vehicle | null = null; for (const v of this.vehicles) { const d = Math.hypot(v.x - p.x, v.z - p.z); if (d < 3.8 && d < bd && !v.wreck) { bd = d; bv = v; } } if (bv) prompt = bv.driver ? `Hijack ${bv.def.name}` : `Enter ${bv.def.name}`; }
@@ -1322,7 +1341,7 @@ export class Game {
       if (pl.type === "landmark" || pl.type === "police" || pl.type === "hospital") continue;
       if (Math.hypot(pl.x - p.x, pl.z - p.z) < 160) list.push({ x: pl.x, z: pl.z, color: this.placeColor(pl.type) });
     }
-    for (const m of this.missions.markers()) if (Math.hypot(m.x - p.x, m.z - p.z) < 400) list.push(m);
+    for (const m of [...this.missions.markers(), ...this.story.markers()]) if (Math.hypot(m.x - p.x, m.z - p.z) < 400) list.push(m);
     if (this.waypoint) list.push({ x: this.waypoint.x, z: this.waypoint.z, color: 0xffee33 });
     this.markers = list;
     this.markerPool.forEach((mesh, i) => {
@@ -1508,7 +1527,7 @@ export class Game {
     g.font = "bold 22px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
     const dot = (x: number, z: number, col: string, r = 6, ring = false) => { let [a, b] = toL(x, z); const dd = Math.hypot(a, b), lim = (S / 2 - 14) / scale; if (dd > lim) { a = a / dd * lim; b = b / dd * lim; } g.beginPath(); g.arc(a, b, r / scale * 0.9, 0, Math.PI * 2); if (ring) { g.strokeStyle = col; g.lineWidth = 3 / scale; g.stroke(); } else { g.fillStyle = col; g.fill(); } };
     for (const pl of this.world.places) { if (pl.type === "landmark" || pl.type === "police" || pl.type === "hospital") continue; dot(pl.x, pl.z, "#" + this.placeColor(pl.type).toString(16).padStart(6, "0"), 6); }
-    for (const m of this.missions.markers()) dot(m.x, m.z, "#" + m.color.toString(16).padStart(6, "0"), 9, false);
+    for (const m of [...this.missions.markers(), ...this.story.markers()]) dot(m.x, m.z, "#" + m.color.toString(16).padStart(6, "0"), 9, false);
     if (this.waypoint) dot(this.waypoint.x, this.waypoint.z, "#ffee33", 8, true);
     for (const q of this.peds) if (!q.dead && (q.kind === "cop" || q.kind === "swat") && Math.hypot(q.x - p.x, q.z - p.z) < 160) dot(q.x, q.z, this.wanted ? (Math.floor(this.time * 4) % 2 ? "#ff3030" : "#3060ff") : "#4060d0", 4);
     for (const q of this.vehicles) if (q.ai === "police" && !q.dead && Math.hypot(q.x - p.x, q.z - p.z) < 220) dot(q.x, q.z, this.wanted ? (Math.floor(this.time * 4) % 2 ? "#ff3030" : "#3060ff") : "#4060d0", 5);
@@ -1533,7 +1552,7 @@ export class Game {
         v: 1, cash: this.cash, stats: this.stats, hour: this.env.hour, day: this.env.day, char: this.player.charId, ability: this.ability,
         chars: this.chars.map((c) => ({ id: c.charId, x: c.x, z: c.z, hp: c.hp, armor: c.armor, weapons: c.weapons, cur: c.cur, outfit: c.human.outfit })),
         missions: this.missions.serialize(),
-        story: this.narrative.serialize(),
+        story: this.story.serialize(),
       };
       localStorage.setItem("neon-syndicate-save", JSON.stringify(data));
       store.set({ stats: this.statsView() });
@@ -1547,7 +1566,7 @@ export class Game {
       this.cash = d.cash; this.stats = { ...this.stats, ...d.stats }; this.env.setHour(d.hour); this.env.day = d.day || 1; this.ability = d.ability || 0;
       for (const s of d.chars) { const c = this.chars.find((q) => q.charId === s.id); if (!c) continue; c.x = s.x; c.z = s.z; c.hp = c.maxHp; c.armor = s.armor; c.weapons = s.weapons; c.cur = s.cur; this.ensureLoadout(c); c.y = this.world.groundAt(c.x, c.z, 5); c.dead = false; c.syncGun(); if (s.outfit) this.rebuildHuman(c, { ...c.human.outfit, ...s.outfit }); }
       this.missions.load(d.missions);
-      this.narrative.load(d.story);
+      this.story.load(d.story);
       this.switchChar(d.char, true);
       this.spawnPersonalVehicle("ren", "sport", "#e4002b"); this.spawnPersonalVehicle("goro", "suv", "#1b1b20"); this.spawnPersonalVehicle("mika", "scooter", "#c84bff");
       return true;
@@ -1558,6 +1577,7 @@ export class Game {
     return { "Play time": Math.floor(s.playTime / 60) + " min", Kills: s.kills, "Cop kills": s.copKills, "Distance": Math.floor(s.distance / 1000 * 10) / 10 + " km", "Stunt jumps": this.missions.act.stuntsDone.size + "/10", "Lucky cats": this.missions.act.packagesFound + "/30", "Missions": this.missions.completedCount() + "/" + this.missions.total(), "Max wanted": s.maxWanted, Deaths: s.deaths, Busted: s.busted, Cash: fmtMoney(this.cash) };
   }
   quitToTitle() {
+    this.story.abort();
     this.save();
     this.mode = "title"; this.paused = false; this.audio.stopAll(); this.audio.setEngine(false, 0, 0, "car"); this.audio.setSiren(0, false); this.audio.setSkid(0);
     for (const v of [...this.vehicles]) removeVehicle(this, v);

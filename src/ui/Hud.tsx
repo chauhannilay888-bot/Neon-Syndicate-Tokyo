@@ -63,6 +63,7 @@ function Wheel({ kind, sel }: { kind: "weapon" | "char"; sel: number }) {
 
 export function Hud() {
   const h = useHud();
+  if (h.story.cine) return <div className="absolute inset-0 bg-black pointer-events-none" style={{ opacity: h.fade }} />;
   if (!h.hudVisible) return null;
   const rageStyle = h.rageFx > 0.02 ? { background: `radial-gradient(ellipse at center, rgba(255,0,0,0) 40%, rgba(255,20,20,${0.5 * h.rageFx}) 100%)` } : undefined;
   const focusStyle = h.focusFx > 0.02 ? { background: `radial-gradient(ellipse at center, rgba(120,160,255,0) 35%, rgba(60,40,200,${0.55 * h.focusFx}) 100%)`, backdropFilter: `saturate(${1 - 0.5 * h.focusFx}) contrast(${1 + 0.1 * h.focusFx})` } : undefined;

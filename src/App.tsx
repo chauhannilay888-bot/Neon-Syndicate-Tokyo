@@ -3,6 +3,7 @@ import { game } from "./game/game";
 import { useHud } from "./game/store";
 import { Hud } from "./ui/Hud";
 import { Screens } from "./ui/Screens";
+import { StoryOverlay } from "./ui/Story";
 
 export default function App() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -15,6 +16,7 @@ export default function App() {
     <div className="fixed inset-0 bg-black">
       <canvas ref={ref} className="absolute inset-0 w-full h-full block" />
       {hud.screen !== "loading" && hud.screen !== "title" && <Hud />}
+      <StoryOverlay />
       <Screens />
     </div>
   );
