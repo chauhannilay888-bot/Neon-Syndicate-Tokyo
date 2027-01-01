@@ -1276,6 +1276,8 @@ export class Game {
       }
     }
     this.ambientFx(dt);
+    // distant vehicles switch to lighter geometry
+    for (const v of this.vehicles) v.model.setFar(v !== this.player?.vehicle && Math.hypot(v.x - this.camera.position.x, v.z - this.camera.position.z) > 55);
     // police light flashes
     let k = 0;
     for (const v of this.vehicles) {
