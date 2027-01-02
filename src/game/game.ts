@@ -416,11 +416,7 @@ export class Game {
       const d = Math.hypot(p.x - x, p.z - z);
       if (p.kind === "civ" && d < r * 0.7 && p.state !== "flee" && p.state !== "fight") { if (p.aggressive && Math.random() < 0.3 && src) { p.state = "fight"; p.target = src; } else { p.state = Math.random() < 0.25 ? "cower" : "flee"; p.fear = rand(5, 10); p.threatX = x; p.threatZ = z; } }
     }
-    if (src === this.player && this.wanted === 0) {
-      // police nearby hear gunfire
-      for (const p of this.peds) if ((p.kind === "cop" || p.kind === "swat") && !p.dead && Math.hypot(p.x - x, p.z - z) < r) { this.reportCrime(2, "gunfire", null, true); break; }
-      for (const v of this.vehicles) if (v.ai === "police" && Math.hypot(v.x - x, v.z - z) < r) { this.reportCrime(2, "gunfire", null, true); break; }
-    }
+    // a shot on its own is not a crime: stars come from who or what actually gets hit
   }
   flashLight(x: number, y: number, z: number, intensity: number) {
     this.env.fxLight.position.set(x, y, z); this.env.fxLight.intensity = Math.max(this.env.fxLight.intensity, intensity * 60); this.flashT = 0.08 + intensity * 0.03;
@@ -446,13 +442,28 @@ export class Game {
     if (this.player.dead || this.mode !== "play" || this.missions.suppressCrime) return;
     if (reason === "hit and run" && this.wanted > 0) return;
     this.stats.crimes++;
-    let seen = immediate || stars >= 2;
-    if (!seen) {
-      const p = this.player;
-      for (const o of this.peds) { if (o === victim || o.dead || o === p || o.state === "dead") continue; if ((o.kind === "civ" || o.kind === "cop" || o.kind === "swat") && Math.hypot(o.x - p.x, o.z - p.z) < 60) { seen = true; break; } }
-      for (const v of this.vehicles) if (v.ai === "police" && Math.hypot(v.x - p.x, v.z - p.z) < 100) { seen = true; break; }
-    }
+    const seen = immediate || this.witnessed(victim, reason);
     if (seen) { this.pendingCrime = Math.max(this.pendingCrime, stars); this.pendingT = immediate ? 0.01 : 0.4; }
+  }
+
+  /** did anyone actually see the player? needs a clear line of sight */
+  witnessed(victim: Ped | null, reason: string): boolean {
+    const p = this.player;
+    const sees = (x: number, y: number, z: number, range: number) => {
+      const dx = p.x - x, dy = p.y + 1.2 - y, dz = p.z - z, d = Math.hypot(dx, dy, dz);
+      if (d > range) return false;
+      return d < 2 || this.world.rayStatic(x, y, z, dx / d, dy / d, dz / d, d) >= d - 1;
+    };
+    // the person robbed of their car does not count; an attacked officer does
+    const theft = reason === "car theft";
+    for (const o of this.peds) {
+      if (o === p || o.dead || o.state === "dead" || (o === victim && (theft || o.kind === "civ"))) continue;
+      if (theft && o.vehicle) continue;
+      const cop = o.kind === "cop" || o.kind === "swat";
+      if ((cop || o.kind === "civ") && sees(o.x, o.y + 1.6, o.z, cop ? 70 : 30)) return true;
+    }
+    for (const v of this.vehicles) if (v.ai === "police" && !v.dead && v !== p.vehicle && sees(v.x, v.y + 1.6, v.z, 70)) return true;
+    return false;
   }
 
   // ------------------------------------------------------------ MAIN LOOP
@@ -791,7 +802,7 @@ export class Game {
     if (ml > 0) { mx /= ml; mz /= ml; }
     // roll
     if (this.hit("KeyZ") && p.rollT <= 0 && p.grounded && !p.swim) { p.rollT = 0.01; p.rollDir = ml > 0 ? Math.atan2(mx, mz) : p.yaw; }
-    if (p.rollT > 0) { p.rollT += dt * 1.9; p.yaw = p.rollDir; const rs = 8; p.vx = Math.sin(p.rollDir) * rs; p.vz = Math.cos(p.rollDir) * rs; pedPhysics(this, p, dt, p.x + p.vx, p.z + p.vz, rs); if (p.rollT >= 1) p.rollT = 0; }
+    if (p.rollT > 0) { p.rollT += dt / 0.8; p.yaw = p.rollDir; const rs = 6.5 * Math.min(1, 0.35 + 2.2 * (1 - p.rollT)); p.vx = Math.sin(p.rollDir) * rs; p.vz = Math.cos(p.rollDir) * rs; pedPhysics(this, p, dt, p.x + p.vx, p.z + p.vz, rs); if (p.rollT >= 1) p.rollT = 0; }
     else {
       if (ml > 0) pedPhysics(this, p, dt, p.x + mx * 6, p.z + mz * 6, speed); else pedPhysics(this, p, dt);
       if (this.hit("Space") && p.vy === 0 && !p.swim) { p.vy = p.crouch ? 4.2 : 5.6; }
@@ -974,7 +985,7 @@ export class Game {
       dr.vehicle = null; v.driver = null; v.model.lean.remove(dr.group); this.scene.add(dr.group); dr.group.visible = true;
       const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
       dr.x = v.x + c * (v.def.w / 2 + 1); dr.z = v.z - s * (v.def.w / 2 + 1); dr.y = v.y; dr.state = "flee"; dr.fear = 10; dr.threatX = p.x; dr.threatZ = p.z; dr.vx = 0; dr.vz = 0; dr.kind = dr.kind === "civ" ? "civ" : dr.kind;
-      if (dr.kind === "cop") { dr.hostile = true; dr.state = "chase"; this.reportCrime(3, "carjack", dr); } else if (byPlayer && v.ai === "traffic") { this.reportCrime(2, "carjacking", dr); }
+      if (dr.kind === "cop") { dr.hostile = true; dr.state = "chase"; this.reportCrime(3, "carjack", dr); } else if (byPlayer && v.ai === "traffic") { this.reportCrime(1, "car theft", dr); }
       if (dr.kind === "civ" && dr.aggressive) { dr.state = "fight"; dr.target = p; }
       for (const q of v.passengers) { if (q.dead) continue; q.vehicle = null; v.model.lean.remove(q.group); this.scene.add(q.group); q.group.visible = true; q.x = dr.x + 1; q.z = dr.z; q.y = v.y; q.state = "flee"; q.fear = 8; q.threatX = p.x; q.threatZ = p.z; }
       v.passengers = [];
@@ -989,10 +1000,11 @@ export class Game {
     this.camBehind = true; this.camBase = v.yaw; this.camOff = 0; this.camYaw = v.yaw; this.camPitch = 0.2; this.camSnapNext = true;
     if (v.kind === "heli") this.notify("W/S: pitch · A/D: yaw · Space: up · C: down", "info");
     if (v.def.id === "taxi" && v.ai === "none") this.missions.act.onEnterTaxi(v);
-    if (v.ownerChar === null && v.personal === false && byPlayer && v.def.model === "police") this.reportCrime(2, "stole police car", null, true);
+    if (v.ownerChar === null && v.personal === false && byPlayer && v.def.model === "police") this.reportCrime(1, "car theft");
     this.missions.onEnterVehicle?.(v);
   }
   exitVehicle() {
+    if (this.player.vehicle?.loop && !this.player.vehicle.wreck) return; // not while upside down
     const p = this.player, v = p.vehicle;
     if (!v) return;
     if (v.kind === "heli" && v.y - this.world.groundAt(v.x, v.z, v.y) > 3) { this.notify("Land first!", "bad"); return; }
@@ -1158,7 +1170,7 @@ export class Game {
         b.damage(soft * (imp - 2) * 18 * (ma / tot) * 2, a.driver);
         this.onVehicleCrash(a.isPlayer ? a : b, imp, (a.x + b.x) / 2, a.y + 0.8, (a.z + b.z) / 2);
         for (const v of [a, b]) { if (v.ai === "traffic") v.panic = 3; if (v.ai === "parked") { v.ai = "traffic"; v.panic = 3; } }
-        if ((a.isPlayer && b.ai === "police") || (b.isPlayer && a.ai === "police")) this.reportCrime(2, "hit police", null, true);
+        if ((a.isPlayer && b.ai === "police") || (b.isPlayer && a.ai === "police")) { if (imp > 6) this.reportCrime(1, "hit police", null, true); }
         if (a.driver && a.driver !== this.player && a.driver.kind === "civ" && Math.random() < 0.3) this.audio.play("beep", 0.3);
       }
     }
@@ -1355,7 +1367,7 @@ export class Game {
       mesh.rotation.y += rdt;
     });
   }
-  placeColor(t: string) { return ({ safehouse: 0x4dd2ff, gunshop: 0xff5a4a, konbini: 0x4aff7a, tailor: 0xff7ad8, paint: 0xffa030, arcade: 0xb06aff, pachinko: 0xffd24a, taxi: 0xf0c020, heliport: 0x9affff, marina: 0x4a9aff } as any)[t] ?? 0xffffff; }
+  placeColor(t: string) { return ({ safehouse: 0x4dd2ff, gunshop: 0xff5a4a, konbini: 0x4aff7a, tailor: 0xff7ad8, paint: 0xffa030, arcade: 0xb06aff, pachinko: 0xffd24a, stunt: 0xff3df0, taxi: 0xf0c020, heliport: 0x9affff, marina: 0x4a9aff } as any)[t] ?? 0xffffff; }
 
   // ------------------------------------------------------------ FX
   updateFx(dt: number, rdt: number) {
