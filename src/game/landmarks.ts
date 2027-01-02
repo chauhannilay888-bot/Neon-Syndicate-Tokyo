@@ -1,3 +1,4 @@
+import { buildStuntPark } from "./stuntpark";
 import * as THREE from "three";
 import { DISTRICTS, HALF, P, R, lineX, lineZ, type DKind, HIGHWAY_H } from "./config";
 import { Mesher, hexRGB, mul, type RGB } from "./mesher";
@@ -424,7 +425,7 @@ export class Trains {
 export function buildGlobalLandmarks(w: World) {
   buildHighway(w);
   buildRail(w);
-  buildStuntRamps(w);
+  buildStuntPark(w);
   buildNeonGates(w);
 }
 
@@ -521,42 +522,6 @@ function buildRail(w: World) {
   };
   mk(1, -2.2, -600); mk(-1, 2.2, 700); mk(1, -2.2, 900);
   w.trains = trains;
-}
-
-function buildStuntRamps(w: World) {
-  const pm = w.M("props");
-  const defs: [string, number, number, number][] = [ // axis, i, k, dir
-    ["x", 17, 14, 1], ["x", 1, 3, 1], ["z", 6, 2, 1], ["z", 18, 8, -1], ["x", 8, 19, 1], ["z", 2, 12, -1], ["x", 11, 13, -1], ["z", 13, 9, 1], ["x", 1, 7, -1], ["z", 16, 12, -1],
-  ];
-  w.stuntRamps = [];
-  defs.forEach(([axis, i, k, dir], id) => {
-    const n = w.nodeAt(i, k);
-    if (!n) return;
-    const len = 24, hh = 4.2, half = 5.5;
-    let x0: number, x1: number, z0: number, z1: number, h0: number, h1: number, ax: "x" | "z";
-    if (axis === "x") {
-      ax = "x";
-      if (dir > 0) { x0 = n.x + R / 2 + 22; x1 = x0 + len; h0 = 0; h1 = hh; } else { x1 = n.x + P - R / 2 - 22; x0 = x1 - len; h0 = hh; h1 = 0; }
-      z0 = n.z - half; z1 = n.z + half;
-    } else {
-      ax = "z";
-      if (dir > 0) { z0 = n.z + R / 2 + 22; z1 = z0 + len; h0 = 0; h1 = hh; } else { z1 = n.z + P - R / 2 - 22; z0 = z1 - len; h0 = hh; h1 = 0; }
-      x0 = n.x - half; x1 = n.x + half;
-    }
-    w.surfaces.push({ x0, x1, z0, z1, axis: ax, h0, h1, hw: false });
-    const col = C("#f08a1c");
-    if (ax === "x") {
-      pm.quad([x0, h0 + 0.03, z1], [x1, h1 + 0.03, z1], [x1, h1 + 0.03, z0], [x0, h0 + 0.03, z0], [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], col);
-      pm.tri([x0, 0, z1], [x1, 0, z1], h0 > h1 ? [x0, h0, z1] : [x1, h1, z1], [0, 0, 1], [0, 0, 1, 0, 0, 1], C("#444"));
-      pm.tri([x1, 0, z0], [x0, 0, z0], h0 > h1 ? [x0, h0, z0] : [x1, h1, z0], [0, 0, -1], [0, 0, 1, 0, 0, 1], C("#444"));
-      for (let q = 0; q < 4; q++) { const xx = x0 + (q + 0.5) * len / 4; const hy = lerp(h0, h1, (xx - x0) / len) + 0.05; w.M("mark").box(xx - 0.6, xx + 0.6, hy, hy + 0.01, n.z - 3, n.z + 3, [1, 1, 1], { sides: false }); }
-    } else {
-      pm.quad([x0, h0 + 0.03, z1], [x1, h0 + 0.03, z1], [x1, h1 + 0.03, z0], [x0, h1 + 0.03, z0], [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], col);
-      pm.tri([x1, 0, z1], [x1, 0, z0], h0 > h1 ? [x1, h0, z1] : [x1, h1, z0], [1, 0, 0], [0, 0, 1, 0, 0, 1], C("#444"));
-      pm.tri([x0, 0, z0], [x0, 0, z1], h0 > h1 ? [x0, h0, z1] : [x0, h1, z0], [-1, 0, 0], [0, 0, 1, 0, 0, 1], C("#444"));
-    }
-    w.stuntRamps.push({ id, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, axis, dir });
-  });
 }
 
 function buildNeonGates(w: World) {

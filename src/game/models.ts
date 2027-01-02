@@ -91,6 +91,8 @@ const LIMB_BONES: Record<Limb, [string, string]> = {
   thighL: ["Bip01_L_Thigh", "Bip01_L_Calf"], shinL: ["Bip01_L_Calf", "Bip01_L_Foot"],
   thighR: ["Bip01_R_Thigh", "Bip01_R_Calf"], shinR: ["Bip01_R_Calf", "Bip01_R_Foot"],
 };
+// bones that can touch the ground during a roll, with the flesh around each
+const ROLL_CONTACTS: [string, number][] = [["Bip01_Head", 0.13], ["Bip01_Neck", 0.1], ["Bip01_Spine2", 0.15], ["Bip01_Pelvis", 0.15], ["Bip01_L_Calf", 0.07], ["Bip01_R_Calf", 0.07], ["Bip01_L_Foot", 0.08], ["Bip01_R_Foot", 0.08], ["Bip01_L_Hand", 0.04], ["Bip01_R_Hand", 0.04], ["Bip01_L_Forearm", 0.05], ["Bip01_R_Forearm", 0.05]];
 const LIMBS = Object.keys(LIMB_BONES) as Limb[];
 
 // soft contact shadow that grounds people even where the sun's shadow map is off or coarse
@@ -210,6 +212,22 @@ export class Human {
   }
 
   /** point a limb segment along a direction given in character space (+z forward, +y up, +x the character's left) */
+  /** rotate about the body's middle, then rest whichever part is lowest on the ground */
+  private rollOver(t: number, tuck: number) {
+    const a = THREE.MathUtils.smoothstep(t, 0.06, 0.94) * Math.PI * 2, h = 0.9 - 0.4 * tuck;
+    this.tilt.rotation.x = a;
+    this.tilt.position.set(0, h * (1 - Math.cos(a)), -h * Math.sin(a));
+    this.tilt.updateWorldMatrix(true, true);
+    const base = this.tilt.parent!.getWorldPosition(_x).y;
+    let low = Infinity;
+    for (const [name, pad] of ROLL_CONTACTS) {
+      const bone = this.inst.bones.get(name);
+      if (bone) low = Math.min(low, bone.getWorldPosition(_x).y - pad);
+    }
+    // settle onto the ground at both ends so the roll starts and ends standing
+    if (low < Infinity) this.tilt.position.y -= (low - base) * Math.min(1, Math.sin(Math.PI * t) * 2.5);
+  }
+
   private drive(limb: Limb, weight: number) {
     const [bn, cn] = LIMB_BONES[limb];
     const bone = this.inst.bones.get(bn), child = this.inst.bones.get(cn);
@@ -282,6 +300,8 @@ export class Human {
     const set = (l: Limb, x: number, y: number, z: number, wt = 1) => { this.limbDir[l].set(x, y, z); want[l] = wt; };
     const arm = (s: "L" | "R", upper: [number, number, number], fore: [number, number, number], wt = 1) => { set(`arm${s}`, ...upper, wt); set(`fore${s}`, ...fore, wt); };
     let lean = 0, hipDrop = 0;
+    // front roll: curl into a ball while going over
+    const tuck = p.roll > 0 ? THREE.MathUtils.smoothstep(p.roll, 0, 0.22) * (1 - THREE.MathUtils.smoothstep(p.roll, 0.72, 1)) : 0;
     const cp = Math.cos(p.aimPitch), spit = Math.sin(p.aimPitch);
     if (p.crouch && !p.seated && sp > 0.2) { hipDrop = 0.22; lean = 0.35; set("thighL", 0.05, -0.75, 0.65, 0.45); set("thighR", -0.05, -0.75, 0.65, 0.45); }
     if (p.seated) {
@@ -333,7 +353,12 @@ export class Human {
       const a = 2.6 - p.throwT * 2.6;
       arm("R", [-0.35, Math.sin(a), Math.cos(a)], [0, Math.sin(a - 0.3), Math.cos(a - 0.3)]);
     }
-    const bk = Math.min(1, dt * 14);
+    if (p.roll > 0) {
+      lean = 1.25 * tuck;
+      set("thighL", 0.12, 0.15, 1, tuck); set("thighR", -0.12, 0.15, 1, tuck); set("shinL", 0, -1, -0.35, tuck); set("shinR", 0, -1, -0.35, tuck);
+      arm("L", [0.25, -0.55, 0.8], [-0.2, -0.7, 0.7], tuck); arm("R", [-0.25, -0.55, 0.8], [0.2, -0.7, 0.7], tuck);
+    }
+    const bk = p.roll > 0 ? 1 : Math.min(1, dt * 14);
     this.lean += (lean - this.lean) * bk;
     const spine = this.inst.bones.get("Bip01_Spine");
     if (spine && Math.abs(this.lean) > 0.01) {
@@ -355,7 +380,8 @@ export class Human {
     // whole-body tilt for dead / roll
     this.tilt.rotation.x = -this.lieSmooth * Math.PI / 2;
     this.tilt.position.y = this.lieSmooth * 0.14;
-    if (p.roll > 0) { this.tilt.rotation.x = p.roll * Math.PI * 2; this.tilt.position.y = 0.3 * (1 - Math.cos(p.roll * Math.PI * 2)); }
+    this.tilt.position.z = 0;
+    if (p.roll > 0) this.rollOver(p.roll, tuck);
 
     if (!far) this.updateFace(dt, p);
     if (this.gun) this.placeGun();

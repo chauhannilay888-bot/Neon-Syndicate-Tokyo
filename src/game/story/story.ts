@@ -261,7 +261,7 @@ export class Story {
     const apt: Apartment = this.add(buildApartment(g.scene, g.world, home.x, home.z));
     const { x, y, z } = apt.o;
     const P = (dx: number, dy: number, dz: number): V3 => [x + dx, y + dy, z + dz];
-    const ren = this.actor("ren", x, z + 0.62, Math.PI, y - 0.02); ren.sit = true;
+    const ren = this.actor("ren", x, z + 0.72, Math.PI, y + 0.39); ren.sit = true;
     const sx = home.x + 1.5, sz = home.z + 1.5, sy = g.world.groundAt(sx, sz, 5);
     // direction of the street from the front door
     const node = g.world.nearestNode(sx, sz), nd = Math.hypot(node.x - sx, node.z - sz) || 1, ux = (node.x - sx) / nd, uz = (node.z - sz) / nd;
@@ -285,7 +285,7 @@ export class Story {
         { from: P(-0.55, 1.3, -0.75), to: P(-0.4, 1.28, -0.5), look: P(0, 0.95, 0.6), fov: 34, indoor: true, dur: 4, say: ["p_ren1"] },
         { from: P(1.4, 1.3, -1.5), to: P(1.7, 1.22, -2.2), look: P(1.75, 1.2, -2.86), fov: 36, indoor: true, dur: 4, on: () => { photo(); apt.tv(false); } },
         { from: P(-2.4, 1.9, 2.3), to: P(-1.6, 1.8, 2.2), look: () => [ren.x, y + 1.2, ren.z], indoor: true, dur: 5, say: ["p_ren2"], fov: 55,
-          on: () => { ren.sit = false; ren.goTo = { x: x + 2.9, z: z + 1.4, speed: 1.25 }; }, tick: (t) => { if (t > 3.4) apt.door.rotation.y = Math.min(1.4, (t - 3.4) * 1.4); } },
+          on: () => { ren.sit = false; ren.y = y; ren.z = z + 0.16; ren.goTo = { x: x + 1.5, z: z + 0.16, speed: 1.25 }; }, tick: (t) => { if (ren.x > x + 1.35) ren.goTo = { x: x + 2.9, z: z + 1.4, speed: 1.25 }; if (t > 3.4) apt.door.rotation.y = Math.min(1.4, (t - 3.4) * 1.4); } },
         { from: Q(9.5, -1.2, 2.3), to: Q(12, -0.8, 2.2), look: () => [walker!.x, walker!.y + 1.2, walker!.z], dur: 7, fov: 48,
           on: () => { walker = this.actor("ren", sx, sz, Math.atan2(ux, uz)); walker.goTo = { x: sx + ux * 7, z: sz + uz * 7, speed: 1.35 }; } },
         { from: [sn.x - 70, 34, sn.z + 55], to: [sn.x - 30, 30, sn.z + 45], look: [sn.x, 10, sn.z], dur: 4.5, fov: 58 },
