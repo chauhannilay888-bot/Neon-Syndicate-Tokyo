@@ -23,6 +23,8 @@ export class Vehicle {
   color: string;
   onHighway = false;
   airT = 0; wasAir = false; launchedFromRamp = -1; lastRamp = -1;
+  /** riding the loop: angle round it and speed along it */
+  loop: { i: number; th: number; v: number } | null = null; airRoll = 0; rollRate = 0;
   lightsOn = false; sirenOn = false; sirenT = Math.random() * 3;
   wheelSpin = 0;
   radius: number;
@@ -84,6 +86,8 @@ export class Vehicle {
     const inp = this.input;
     if (this.wreck || (this.dead && this.kind !== "heli")) { inp.throttle = 0; inp.brake = 0; inp.steer = 0; }
     if (this.kind === "heli") return this.stepHeli(dt, world, g);
+    if (this.loop) return this.loopStep(dt, world, g);
+    const prevX = this.x;
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     let vf = this.vx * s + this.vz * c, vl = this.vx * c - this.vz * s;
     const boost = this.isPlayer && g.abilityActive && g.player?.charId === "ren" ? 1.15 : 1;
@@ -205,12 +209,44 @@ export class Vehicle {
     this.roll = damp(this.roll, clamp(-vl * 0.03 - this.steerAngle * vf * 0.012, -0.3, 0.3), 6, dt);
     if (bike) this.roll = clamp(this.roll * 1.8 + this.steerAngle * vf * 0.03, -0.6, 0.6);
     this.worldCollide(world, g, dt, vf);
+    this.tryLoop(world, prevX);
     // stunts
-    if (this.isPlayer) {
-      if (!this.grounded && this.launchedFromRamp < 0) {
-        const near = world.stuntRamps.find((r) => Math.hypot(r.cx - this.x, r.cz - this.z) < 22);
-        if (near && this.airT < 0.15) this.launchedFromRamp = near.id;
+    if (this.isPlayer && !this.grounded && this.launchedFromRamp < 0 && this.airT < 0.15) {
+      const near = world.stuntRamps.find((r) => Math.hypot(r.cx - this.x, r.cz - this.z) < 22);
+      if (near) {
+        this.launchedFromRamp = near.id;
+        // corkscrew kicker: one full barrel roll, timed to finish as the wheels come down
+        if (near.spin && this.vy > 4 && this.vx > 12) this.rollRate = (Math.PI * 2) / (((this.vy + Math.sqrt(this.vy * this.vy + 48 * this.y)) / 24) * 0.9);
       }
+    }
+    if (this.grounded) { this.rollRate = 0; this.airRoll = 0; }
+    else if (this.rollRate) this.airRoll = Math.min(Math.PI * 2, this.airRoll + this.rollRate * dt);
+  }
+
+  /** drive into a loop fast enough and gravity decides the rest */
+  private tryLoop(world: World, px: number) {
+    if (!this.grounded || this.kind === "boat" || this.kind === "heli" || this.y > 0.5 || this.speed < 8 || Math.sin(this.yaw) < 0.94) return;
+    const i = world.loops.findIndex((l) => px <= l.x && this.x > l.x && Math.abs(this.z - l.z) < 2);
+    if (i >= 0) { this.loop = { i, th: 0, v: this.speed }; this.z = world.loops[i].z; }
+  }
+
+  private loopStep(dt: number, world: World, g: any) {
+    const L = this.loop!, l = world.loops[L.i], G = 24;
+    const drive = this.driver && this.input.throttle > 0 ? 5 : 0;
+    L.v += (drive * Math.sign(L.v || 1) - G * Math.sin(L.th)) * dt;
+    L.th += (L.v / l.r) * dt;
+    const s = Math.sin(L.th), c = Math.cos(L.th);
+    this.x = l.x + l.r * s; this.y = l.r * (1 - c); this.z = l.z + l.shift * clamp(L.th / (Math.PI * 2), 0, 1);
+    this.yaw = Math.PI / 2; this.pitch = L.th; this.roll = 0; this.steerAngle = 0; this.spin = 0;
+    this.vx = c * L.v; this.vz = 0; this.vy = s * L.v; this.speed = L.v; this.slip = 0;
+    this.wheelSpin += L.v * dt / 0.33;
+    if (L.th >= Math.PI * 2) { // made it round
+      this.loop = null; this.y = 0; this.vy = 0; this.pitch = 0; this.x = l.x + 0.1;
+      if (this.isPlayer) g.missions.act.onStunt(l.id, (Math.PI * 2 * l.r) / Math.max(L.v, 1), this);
+    } else if (L.th <= 0) { // rolled back down
+      this.loop = null; this.y = 0; this.vy = 0; this.pitch = 0; this.z = l.z;
+    } else if (c < 0 && (L.v * L.v) / l.r + G * c < 0) { // too slow up top: fall off
+      this.loop = null; this.grounded = false; this.airT = 0; this.pitch = 0;
     }
   }
 
@@ -247,7 +283,8 @@ export class Vehicle {
     const lim = this.kind === "boat" ? 1400 : worldSize;
     const lz = this.kind === "boat" ? 1380 : worldSize;
     // Smoother boundary correction with velocity damping
-    if (this.x < -lim) { this.x = -lim; this.vx = -Math.abs(this.vx) * 0.5; this.vz *= 0.8; }
+    const west = this.z > -260 && this.z < 160 ? 1360 : lim; // the stunt park lies past the western road
+    if (this.x < -west) { this.x = -west; this.vx = -Math.abs(this.vx) * 0.5; this.vz *= 0.8; }
     if (this.x > lim) { this.x = lim; this.vx = Math.abs(this.vx) * 0.5; this.vz *= 0.8; }
     if (this.z < -worldSize) { this.z = -worldSize; this.vz = -Math.abs(this.vz) * 0.5; this.vx *= 0.8; }
     if (this.z > lz) { this.z = lz; this.vz = Math.abs(this.vz) * 0.5; this.vx *= 0.8; }
@@ -291,7 +328,10 @@ export class Vehicle {
 
   updateVisual(dt: number, env: { night: number }, time: number) {
     const m = this.model;
-    m.lean.rotation.set(-this.pitch, 0, this.roll);
+    // barrel rolls turn about the middle of the body, not the wheels
+    const mid = this.def.h * 0.5, a = this.airRoll;
+    m.lean.position.set(mid * Math.sin(a), mid * (1 - Math.cos(a)), 0);
+    m.lean.rotation.set(-this.pitch, 0, this.roll + a);
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.yaw;
     if (m.steer.length && this.kind !== "heli") for (const st of m.steer) st.rotation.y = this.steerAngle * 0.9;

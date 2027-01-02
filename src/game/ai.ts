@@ -107,7 +107,7 @@ export function updatePeds(g: any, dt: number) {
       animatePed(g, p, dt, 0);
       continue;
     }
-    if (p.kind === "char") { const t = p.goTo; if (t && Math.hypot(t.x - p.x, t.z - p.z) > 0.25) pedPhysics(g, p, dt, t.x, t.z, t.speed); else { p.goTo = null; pedPhysics(g, p, dt); } animatePed(g, p, dt, d); continue; }
+    if (p.kind === "char") { const t = p.goTo; if (p.sit) { p.vx = p.vz = p.vy = 0; } else if (t && Math.hypot(t.x - p.x, t.z - p.z) > 0.25) pedPhysics(g, p, dt, t.x, t.z, t.speed); else { p.goTo = null; pedPhysics(g, p, dt); } animatePed(g, p, dt, d); continue; }
     if (p.dead || p.stun > 0) {
       deadOrStunned(g, p, dt);
       animatePed(g, p, dt, d); // apply fall pose so bodies don't freeze upright
