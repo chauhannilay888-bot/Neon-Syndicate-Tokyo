@@ -158,7 +158,7 @@ function MapScreen() {
         g.font = `bold ${Math.max(10, 16 / Math.max(scale * 1.2, 0.4))}px "Noto Sans JP"`; g.fillStyle = "#9ad0ff"; g.fillText(d.jp, x, z + 30 / Math.max(scale * 1.2, 0.5));
       }
       const mk = (x: number, z: number, col: string, r = 10, txt = "") => { g.beginPath(); g.arc(x, z, r / Math.max(scale, 0.3) * 0.8, 0, 7); g.fillStyle = col; g.fill(); g.lineWidth = 2 / scale; g.strokeStyle = "#000"; g.stroke(); if (txt) { g.font = `bold ${14 / Math.max(scale, 0.3)}px Rajdhani`; g.fillStyle = "#000"; g.fillText(txt, x, z); } };
-      for (const pl of game.world.places) { if (pl.type === "landmark") continue; const col = pl.type === "hospital" ? "#ff5a7a" : pl.type === "police" ? "#4a6aff" : "#" + game.placeColor(pl.type).toString(16).padStart(6, "0"); mk(pl.x, pl.z, col, 8, pl.type === "hospital" ? "+" : pl.type === "police" ? "P" : pl.type === "gunshop" ? "G" : pl.type === "safehouse" ? "H" : pl.type === "konbini" ? "C" : ""); }
+      for (const pl of game.world.places) { if (pl.type === "landmark") continue; const col = pl.type === "hospital" ? "#ff5a7a" : pl.type === "police" ? "#4a6aff" : "#" + game.placeColor(pl.type).toString(16).padStart(6, "0"); mk(pl.x, pl.z, col, 8, pl.type === "hospital" ? "+" : pl.type === "police" ? "P" : pl.type === "gunshop" ? "G" : pl.type === "safehouse" ? "H" : pl.type === "konbini" ? "C" : pl.type === "stunt" ? "S" : ""); }
       for (const m of game.missions.markers()) mk(m.x, m.z, "#" + m.color.toString(16).padStart(6, "0"), 12, "★");
       for (const pk of game.missions.act.packages) if (pk.found) { /* hidden */ }
       if (game.waypoint) mk(game.waypoint.x, game.waypoint.z, "#ffee33", 12, "◎");
