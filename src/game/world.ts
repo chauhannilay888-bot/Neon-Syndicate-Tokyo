@@ -1,3 +1,4 @@
+import { PARK } from "./stuntpark";
 import * as THREE from "three";
 import { BRIDGE_ROWS, DISTRICTS, HALF, N, P, R, RIVER_COL, WATER_Y, cellLand, districtAt, lineX, lineZ, type DKind } from "./config";
 import { Mesher, hexRGB, mul, type RGB } from "./mesher";
@@ -64,7 +65,8 @@ export class World {
   ferris: THREE.Group | null = null;
   highway: { z: number; x0: number; x1: number; h: number } = { z: 0, x0: -1060, x1: 1060, h: 10 };
   trains: any = null;
-  stuntRamps: { id: number; cx: number; cz: number; axis: string; dir: number }[] = [];
+  stuntRamps: { id: number; cx: number; cz: number; axis: string; dir: number; spin?: boolean }[] = [];
+  loops: { id: number; x: number; z: number; r: number; shift: number }[] = [];
 
   M(key: string) {
     let m = this.meshers.get(key);
@@ -1203,6 +1205,7 @@ export class World {
       if (Math.abs(x) < HALF + 60 && z > -HALF - 60 && z < 1400) continue;
       if (z > 680 && !(x < -HALF - 60 || x > 1500)) continue;
       if (z > 680) continue;
+      if (x > -1380 && x < -1090 && z > -280 && z < 180) continue; // stunt park
       if (x > HALF && x < 1500) continue;
       const w = 18 + rnd() * 30, d = 18 + rnd() * 30;
       const dist = Math.hypot(x, z);
@@ -1255,6 +1258,8 @@ export class World {
     // highway
     g.strokeStyle = "#e6a23a"; g.lineWidth = 3; g.setLineDash([10, 6]);
     g.beginPath(); g.moveTo(tx(-1080), tz(0)); g.lineTo(tx(1080), tz(0)); g.stroke(); g.setLineDash([]);
+    // stunt park: its own lot west of the city
+    g.fillStyle = "#4a3d2a"; g.fillRect(tx(PARK.x0), tz(PARK.z0), (PARK.x1 - PARK.x0) * sc, (PARK.z1 - PARK.z0) * sc);
     this.mapCanvas = c;
   }
 
